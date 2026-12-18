@@ -1,0 +1,333 @@
+
+/* ============================ LOGO, NOTIFIKASI SUARA, PASANG APLIKASI ============================ */
+ICONS.bell = '<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/>';
+ICONS.image = '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>';
+ICONS.download2 = ICONS.download || '';
+
+/* ---------- foto profil ---------- */
+const avatarHtml = (cls, initials, foto) => '<div class="avatar ' + cls + (foto ? ' has-photo' : '') + '">' + (foto ? '<img alt="" src="' + esc(foto) + '">' : esc(initials)) + '</div>';
+function photoFromFile(f) {
+  return new Promise((res, rej) => {
+    const im = new Image(), u = URL.createObjectURL(f);
+    im.onload = () => {
+      URL.revokeObjectURL(u);
+      /* potret 3:4 (pas foto 3x4/4x6), dipotong di tengah; ukuran diturunkan bertahap sampai muat di satu sel Sheet */
+      const cw = Math.min(im.width, im.height * 0.75), ch = cw / 0.75, sx = (im.width - cw) / 2, sy = Math.max(0, (im.height - ch) / 4);
+      for (let h = 400, q = 0.86; h >= 200; h -= 40, q -= 0.03) {
+        const w = Math.round(h * 0.75), cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, sx, sy, cw, ch, 0, 0, w, h);
+        const url = cv.toDataURL('image/jpeg', q); if (url.length <= 44000) return res(url);
+      }
+      rej(new Error('Foto terlalu rumit. Coba foto lain.'));
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Berkas bukan gambar yang valid.')); };
+    im.src = u;
+  });
+}
+function refreshAvatars() {
+  const u = S.boot.user;
+  document.querySelectorAll('.me .avatar').forEach(n => { n.outerHTML = avatarHtml('sm', u.initials, u.foto); });
+  if (S.view === 'profil') go('profil');
+}
+function openPhotoDialog(t) {
+  const u = t || S.boot.user; let foto = u.foto || '';
+  const m = modal({ title: 'Foto Profil', sub: 'Pilih dari galeri atau ambil foto baru. Foto dipotong potret 3:4 dan dikecilkan otomatis; wajah usahakan di tengah.',
+    body: '<div style="display:grid;place-items:center;margin:6px 0 14px"><div id="ph-prev"></div></div><div class="row" style="gap:8px;justify-content:center"><button class="btn" id="ph-pick">' + ic('image', 'sm') + 'Dari Galeri</button><button class="btn" id="ph-cam">' + ic('camera', 'sm') + 'Ambil Foto</button><button class="btn danger" id="ph-del">Hapus Foto</button></div>',
+    actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async () => {
+      try { const r = await api('profile.foto', t ? { data: foto, id: t.id } : { data: foto }); if (t) { t.done && t.done(); } else { S.boot.user.foto = r.foto; refreshAvatars(); } toast(r.foto ? 'Foto profil tersimpan.' : 'Foto profil dihapus.', 'ok'); return true; }
+      catch (e) { toast(e.message, 'err'); return false; } } }] });
+  const draw = () => { ($('#ph-prev', m.el)||NUL).innerHTML = '<div style="width:150px;aspect-ratio:3/4;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:var(--teal-bg,#e8f1ef);font-size:40px;font-weight:700">' + (foto ? '<img alt="" src="' + esc(foto) + '" style="width:100%;height:100%;object-fit:cover">' : esc(u.initials)) + '</div>'; };
+  draw();
+  const take = cap => async () => { const f = await pickFile('image/*', cap); if (!f) return; try { foto = await photoFromFile(f); draw(); } catch (e) { toast(e.message, 'err'); } };
+  $('#ph-pick', m.el).onclick = take(null);
+  const stopCam = () => { if (camStream) { camStream.getTracks().forEach(x => x.stop()); camStream = null; } };
+  let camStream = null;
+  const ob = new MutationObserver(() => { if (!document.body.contains(m.el)) { stopCam(); ob.disconnect(); } }); ob.observe(document.body, { childList: true, subtree: true });
+  /* Ambil foto langsung dari kamera browser; bila kamera tidak tersedia, jatuh ke kamera bawaan/berkas. */
+  $('#ph-cam', m.el).onclick = async () => {
+    const prev = $('#ph-prev', m.el);
+    prev.innerHTML = '<div class="cam" style="width:240px;aspect-ratio:1;border-radius:50%"><video id="ph-vid" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video></div><div class="row" style="gap:8px;justify-content:center;margin-top:10px"><button class="btn primary sm" id="ph-snap">' + ic('camera', 'sm') + 'Jepret</button><button class="btn sm" id="ph-x">Batal</button></div>';
+    camStream = await startCam($('#ph-vid', m.el));
+    if (!camStream) { draw(); toast((camWhy || 'Kamera tidak dapat dibuka.') + ' Memakai kamera bawaan/berkas.', 'err'); return take('user')(); }
+    $('#ph-x', m.el).onclick = () => { stopCam(); draw(); };
+    $('#ph-snap', m.el).onclick = () => {
+      const v = $('#ph-vid', m.el), c = document.createElement('canvas'); c.width = v.videoWidth || 640; c.height = v.videoHeight || 480;
+      const g = c.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(v, 0, 0, c.width, c.height);
+      c.toBlob(async b => { stopCam(); try { foto = await photoFromFile(new File([b], 'foto.jpg', { type: 'image/jpeg' })); } catch (e) { toast(e.message, 'err'); } draw(); }, 'image/jpeg', 0.9);
+    };
+  };
+  $('#ph-del', m.el).onclick = () => { foto = ''; draw(); };
+}
+
+/* ---------- logo ---------- */
+const brandLogo = () => (S.boot && S.boot.cfg && S.boot.cfg.logo) || (window.__BRAND__ && window.__BRAND__.logo) || store('shr_logo') || '';
+const brandMark = () => { const l = brandLogo(); return l ? '<img class="brand-img" alt="" src="' + esc(l) + '">' : ic('badge'); };
+const brandCls = () => brandLogo() ? ' class="has-img"' : '';
+const LOGO_MAXLEN = 45000;
+function logoFromFile(f) {
+  return new Promise((res, rej) => {
+    const im = new Image(), u = URL.createObjectURL(f);
+    im.onload = () => {
+      URL.revokeObjectURL(u);
+      const fit = (k, jpeg) => {
+        const r = Math.min(256 / im.width, 256 / im.height, 1) * k, cv = document.createElement('canvas'); cv.width = Math.max(8, Math.round(im.width * r)); cv.height = Math.max(8, Math.round(im.height * r));
+        const g = cv.getContext('2d'); if (jpeg) { g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); } g.drawImage(im, 0, 0, cv.width, cv.height);
+        return cv.toDataURL(jpeg ? 'image/jpeg' : 'image/png', 0.85);
+      };
+      let url = '';
+      for (let k = 1; k >= 0.3; k -= 0.15) { url = fit(k, false); if (url.length <= LOGO_MAXLEN) return res(url); }
+      for (let k = 1; k >= 0.3; k -= 0.15) { url = fit(k, true); if (url.length <= LOGO_MAXLEN) return res(url); }
+      rej(new Error('Gambar terlalu rumit. Gunakan logo yang lebih sederhana.'));
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Berkas bukan gambar yang valid.')); };
+    im.src = u;
+  });
+}
+function applyBrand() {
+  const l = brandLogo(); if (l) store('shr_logo', l, true); else store('shr_logo', null);
+  document.querySelectorAll('.side .brand i, .brandmini i, .login .logo-sq').forEach(n => { n.innerHTML = brandMark(); n.classList.toggle('has-img', !!l); });
+  try { let k = document.querySelector('link[rel~=icon]'); if (l) { if (!k) { k = document.createElement('link'); k.rel = 'icon'; document.head.appendChild(k); } k.href = l; } } catch (e) { /* abaikan */ }
+}
+async function loadLoginBrand() {
+  const B = window.__BRAND__; if (B && 'logo' in B) { const co = $('#lg-co'); if (co && B.nama) co.textContent = B.nama; if (B.logo) store('shr_logo', B.logo, true); else store('shr_logo', null); const sq = $('.login .logo-sq'); if (sq) { sq.innerHTML = brandMark(); sq.classList.toggle('has-img', !!B.logo); } return; }
+  try { const b = await api('brand.pub'); window.__GCID__ = b.googleClientId || ''; const co = $('#lg-co'); if (co && b.nama) co.textContent = b.nama; if (b.logo) store('shr_logo', b.logo, true); else store('shr_logo', null); const sq = $('.login .logo-sq'); if (sq) { sq.innerHTML = brandMark(); sq.classList.toggle('has-img', !!b.logo); } } catch (e) { /* abaikan */ }
+}
+
+VIEWS.brand = {
+  shell: 'd',
+  async render(el) {
+    const d = await apiRetry('brand.get'); let logo = d.logo || '';
+    const draw = () => {
+      el.innerHTML = dHead('Logo & Tampilan', 'Ganti logo perusahaan. Dipakai di halaman masuk, menu, dan kop PDF (SP dan slip gaji).', '<button class="btn primary sm" id="b-save">' + ic('check') + 'Simpan</button>') +
+        '<div class="twocol"><div class="card"><h3 class="h-title">Logo Perusahaan</h3><div class="h-sub">PNG, JPG, atau WebP. Otomatis diperkecil (maks. 256 px).</div>' +
+        '<div style="margin:14px 0;display:flex;gap:12px;flex-wrap:wrap"><div style="width:150px;height:110px;border:1px solid var(--line);border-radius:14px;background:#fff;display:grid;place-items:center">' + (logo ? '<img src="' + esc(logo) + '" alt="Logo" style="max-width:130px;max-height:90px">' : '<span class="muted" style="font-size:12px">Belum ada logo</span>') + '</div>' +
+        '<div style="width:150px;height:110px;border-radius:14px;background:#1E1B4B;display:grid;place-items:center">' + (logo ? '<img src="' + esc(logo) + '" alt="" style="max-width:130px;max-height:90px">' : '') + '</div></div>' +
+        '<div class="row" style="gap:8px"><button class="btn" id="b-up">' + ic('upload', 'sm') + 'Unggah Logo</button><button class="btn danger" id="b-del"' + (logo ? '' : ' disabled') + '>Hapus Logo</button></div>' +
+        '<div class="muted" style="font-size:12px;margin-top:10px">Nama perusahaan diubah di menu Pengaturan.</div></div>' +
+        '<div class="card"><h3 class="h-title">Favicon &amp; Pratinjau Tautan</h3><div class="h-sub">Opsional. Gambar yang tampil di tab browser dan saat tautan dibagikan.</div>' +
+        fldHtml('b-fav', 'URL gambar (https)', inp('b-fav', d.favicon_url || '', 'url', 'placeholder="https://contoh.co.id/logo.png"'), 'Harus berupa alamat gambar publik. Berlaku saat aplikasi dibuka berikutnya. Logo di atas tidak dipublikasikan otomatis, karena berkas Drive aplikasi sengaja tidak dibagikan ke publik.') + '</div></div>';
+    };
+    draw();
+    on(el, 'click', '#b-up', async () => { const f = await pickFile('image/png,image/jpeg,image/webp'); if (!f) return; try { logo = await logoFromFile(f); draw(); } catch (e) { toast(e.message, 'err'); } });
+    on(el, 'click', '#b-del', () => { logo = ''; draw(); });
+    on(el, 'click', '#b-save', b => busy(b, async () => {
+      const r = await api('brand.save', { logo, favicon_url: val('b-fav', el) });
+      S.boot.cfg.logo = r.logo; applyBrand(); const nav = $('#nav'); toast('Logo & tampilan disimpan.', 'ok');
+    }));
+  }
+};
+
+/* ---------- Layanan Vendor (khusus akun vendor) ---------- */
+VIEWS.vendor = {
+  shell: 'd',
+  async render(el) {
+    const d = await apiRetry('vendor.get'), L = d.lisensi, Sx = d.sistem;
+    const kv = (k, v) => '<div class="kv"><span>' + k + '</span><span>' + esc(v) + '</span></div>';
+    el.innerHTML = dHead('Layanan Vendor', 'Hanya terlihat oleh akun vendor. Tidak tercatat sebagai karyawan dan tidak muncul di Log Audit klien.', '<span class="chip ' + (L.mode === 'aktif' ? 'mint' : 'amber') + '">' + esc(L.label || '-') + '</span>') +
+      '<div class="twocol"><div class="card"><h3 class="h-title">Lisensi &amp; Server</h3><div class="tile" style="margin:12px 0">' +
+      kv('Paket', L.paket || (L.mode === 'percobaan' ? 'Masa percobaan' : '-')) + kv('Fitur', L.fitur ? L.fitur.join(', ') : 'Semua fitur') + kv('Berlaku s/d', L.sampai || '-') + kv('Validasi terakhir', L.validasi ? fmtStamp(L.validasi) : '-') + kv('Masa percobaan mulai', L.percobaanMulai || '-') + '</div>' +
+      (L.err ? '<div class="banner" style="margin-bottom:10px">' + ic('shield') + '<span>' + esc(L.err) + '</span></div>' : '') + (L.catatan ? '<div class="muted" style="font-size:12px;margin-bottom:10px">' + esc(L.catatan) + '</div>' : '') +
+      '<div class="field"><label class="f">Alamat server lisensi (URL /exec)</label><input class="in mono" id="v-url" value="' + esc(L.url) + '" placeholder="https://script.google.com/macros/s/.../exec"></div><button class="btn sm" id="v-url-s">Simpan alamat</button>' +
+      '<div class="field" style="margin-top:14px"><label class="f">Kunci lisensi</label><input class="in mono" id="v-key" value="' + esc(L.kunci) + '" placeholder="SHR-XXXX-XXXX-XXXX"></div>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="v-key-s">Aktifkan kunci</button><button class="btn sm" id="v-sync">' + ic('refresh') + 'Sinkron sekarang</button><button class="btn danger sm" id="v-reset">Lepas kunci</button></div></div>' +
+      '<div><div class="card" style="margin-bottom:16px"><h3 class="h-title">Mode &amp; Masa Percobaan</h3>' +
+      '<div class="field" style="margin-top:12px;max-width:240px"><label class="f">Set sisa masa percobaan (hari)</label><input class="in" id="v-trial" inputmode="numeric" value="14"></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="v-trial-s">Terapkan</button><button class="btn sm" id="v-int">' + (L.internal ? 'Matikan mode internal' : 'Nyalakan mode internal (tanpa cek lisensi)') + '</button></div></div>' +
+      '<div class="card" style="margin-bottom:16px"><h3 class="h-title">Sistem</h3><div class="tile" style="margin-top:12px">' + kv('Versi aplikasi', Sx.versi) + kv('Jumlah karyawan', Sx.karyawan) + kv('Skema data', Sx.skema || '-') + kv('NIK vendor', d.nik) + '</div></div>' +
+      '<div class="card"><h3 class="h-title">Ganti Password Vendor</h3><div class="field" style="margin-top:12px"><label class="f">Password lama</label><input class="in" type="password" id="v-pl" autocomplete="current-password"></div><div class="field"><label class="f">Password baru (min. 10 karakter)</label><input class="in" type="password" id="v-pb" autocomplete="new-password"></div><button class="btn sm" id="v-pw">Ganti password</button></div></div></div>';
+    const re = () => go('vendor', null, { soft: true });
+    on(el, 'click', '#v-url-s', b => busy(b, async () => { await api('vendor.url', { url: $('#v-url', el).value.trim() }); toast('Alamat server disimpan.', 'ok'); re(); }));
+    on(el, 'click', '#v-key-s', b => busy(b, async () => { const k = $('#v-key', el).value.trim(); if (!k) { toast('Isi kunci lisensi.', 'err'); return; } const r = await api('vendor.key', { key: k }); toast(r.pesan || 'Selesai.', r.ok ? 'ok' : 'err'); re(); }));
+    on(el, 'click', '#v-sync', b => busy(b, async () => { const r = await api('vendor.sync'); toast(r.pesan || 'Selesai.', r.ok ? 'ok' : 'err'); re(); }));
+    on(el, 'click', '#v-reset', b => busy(b, async () => { if (!(await confirmDlg('Lepas kunci lisensi?', 'Aplikasi kembali ke masa percobaan.'))) return; await api('vendor.reset'); toast('Kunci dilepas.', 'ok'); re(); }));
+    on(el, 'click', '#v-trial-s', b => busy(b, async () => { const r = await api('vendor.trial', { hari: $('#v-trial', el).value }); toast('Sisa masa percobaan ' + r.sisa + ' hari.', 'ok'); re(); }));
+    on(el, 'click', '#v-int', b => busy(b, async () => { await api('vendor.internal', { on: !L.internal }); toast('Mode diubah.', 'ok'); re(); }));
+    on(el, 'click', '#v-pw', b => busy(b, async () => { const r = await api('changePassword', { lama: $('#v-pl', el).value, baru: $('#v-pb', el).value }); if (r && r.token) { S.token = r.token; store('shr_token', r.token, true); } toast('Password vendor diganti.', 'ok'); $('#v-pl', el).value = ''; $('#v-pb', el).value = ''; }));
+  }
+};
+
+/* ---------- bunyi notifikasi ---------- */
+const NTONES = { chime: ['Chime', [[784, 0, .5], [988, .13, .5], [1175, .26, .7]]], ding: ['Ding', [[1318, 0, .8]]], lonceng: ['Lonceng', [[660, 0, 1.4], [1820, 0, .9], [3560, 0, .5]]], dering: ['Dering', [[880, 0, .16], [880, .22, .16], [880, .44, .3]]] };
+const nPrefs = () => { let p = {}; try { p = JSON.parse(store('shr_notif') || '{}'); } catch (e) { p = {}; } return Object.assign({ on: true, tone: 'chime', vol: 0.7, vib: true, desk: false }, p); };
+const nSave = p => store('shr_notif', JSON.stringify(p), true);
+const Snd = {
+  ctx: null,
+  unlock() { try { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === 'suspended') this.ctx.resume(); } catch (e) { /* abaikan */ } },
+  play(tone, vol) {
+    this.unlock(); const c = this.ctx; if (!c || c.state !== 'running') return false;
+    const t0 = c.currentTime + 0.02, spec = (NTONES[tone] || NTONES.chime)[1];
+    spec.forEach(n => { const o = c.createOscillator(), g = c.createGain(); o.type = tone === 'dering' ? 'square' : 'sine'; o.frequency.value = n[0]; const v = Math.max(0.02, vol * (tone === 'dering' ? 0.25 : 0.45) / (tone === 'lonceng' && n[0] > 1000 ? 2.5 : 1));
+      g.gain.setValueAtTime(0.0001, t0 + n[1]); g.gain.exponentialRampToValueAtTime(v, t0 + n[1] + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]); o.connect(g); g.connect(c.destination); o.start(t0 + n[1]); o.stop(t0 + n[1] + n[2] + 0.05); });
+    return true;
+  }
+};
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => Snd.unlock(), { once: true, passive: true }));
+function notify(title, body, target) {
+  const p = nPrefs();
+  toast(title + ': ' + body, 'ok');
+  if (!p.on) return;
+  Snd.play(p.tone, p.vol);
+  if (p.vib) { try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { /* abaikan */ } }
+  try {
+    if (p.desk && window.Notification && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
+      const n = new Notification(title, { body, icon: brandLogo() || undefined, tag: 'shr-' + title });
+      n.onclick = () => { try { window.focus(); } catch (e) { /* abaikan */ } if (target) go(target); n.close(); };
+    }
+  } catch (e) { /* abaikan */ }
+}
+async function pollNow() {
+  if (!S.boot) return;
+  let r; try { r = await api('notif.poll'); } catch (e) { return; }
+  const prev = S.np; S.np = r; if (!prev) return;
+  const u = S.boot.user;
+  if (r.pending !== undefined && r.pending !== S.pending && u.canApprove) { S.pending = r.pending; const nav = $('#nav'); if (nav) { nav.innerHTML = navItems().map(navBtn).join(''); updateNav(); } }
+  if (r.pending > prev.pending) notify('Pengajuan baru', (r.pending - prev.pending) + ' pengajuan menunggu persetujuan', u.isAdmin && !S.emp ? 'req' : 'approvals');
+  else if (r.unread > prev.unread) notify('Pengumuman baru', (r.unread - prev.unread) + ' pengumuman belum dibaca', 'ann');
+  else if (r.keputusan && r.keputusan > (prev.keputusan || '')) notify('Pengajuan Anda ' + String(r.status).toLowerCase(), 'Ketuk untuk melihat detailnya', u.canApprove ? 'home' : 'cuti');
+}
+function startPoll() {
+  if (S.pollT) return;
+  S.pollT = setInterval(pollNow, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollNow(); });
+  setTimeout(pollNow, 1500);
+}
+
+/* ---------- pasang aplikasi ---------- */
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
+window.addEventListener('appinstalled', () => { deferredInstall = null; toast('Aplikasi terpasang.', 'ok'); });
+function installHtml() {
+  const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/i.test(ua), android = /Android/i.test(ua);
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  if (standalone) return '<div class="banner mint">' + ic('checkc') + '<span>Aplikasi sudah dibuka sebagai aplikasi terpasang.</span></div>';
+  const steps = ios ? ['Buka tautan ini di Safari.', 'Ketuk tombol Bagikan (kotak dengan panah ke atas).', 'Pilih “Tambah ke Layar Utama”, lalu Tambah.']
+    : android ? ['Buka tautan ini di Chrome.', 'Ketuk menu ⋮ di pojok kanan atas.', 'Pilih “Instal aplikasi” atau “Tambahkan ke layar utama”.']
+    : ['Buka tautan ini di Chrome atau Edge.', 'Klik ikon pasang di kanan bilah alamat, atau menu ⋮ lalu “Instal …” / “Simpan dan bagikan > Buat pintasan”.', 'Centang “Buka sebagai jendela” bila ada.'];
+  return (deferredInstall ? '<button class="btn primary" id="n-inst">' + ic('download', 'sm') + 'Pasang Aplikasi</button>' : '') +
+    '<ol style="margin:8px 0 0 18px;padding:0;font-size:13px;line-height:1.7">' + steps.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol>' +
+    '<div class="muted" style="font-size:11.5px;margin-top:8px">Tautan aplikasi Google Apps Script berjalan di dalam bingkai, jadi tombol pasang otomatis sering tidak muncul. Untuk aplikasi terpasang penuh dengan ikon sendiri, pakai pembungkus <b>NextOne-PWA</b> (lihat README).</div>';
+}
+function openNotifSettings() {
+  const p = nPrefs(), perm = (window.Notification && Notification.permission) || 'unsupported';
+  const m = modal({ title: 'Notifikasi & Aplikasi', sub: 'Pengaturan ini tersimpan di perangkat ini saja.', wide: true,
+    body: '<div class="h-title" style="font-size:14px;margin-bottom:6px">Suara notifikasi</div>' +
+      '<label class="check"><input type="checkbox" id="n-on"' + (p.on ? ' checked' : '') + '> Bunyikan suara saat ada pengajuan, pengumuman, atau keputusan baru</label>' +
+      '<div class="grid2" style="margin-top:10px"><div class="field"><label class="f" for="n-tone">Nada</label><select class="in" id="n-tone">' + Object.keys(NTONES).map(k => '<option value="' + k + '"' + (p.tone === k ? ' selected' : '') + '>' + NTONES[k][0] + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label class="f" for="n-vol">Volume</label><input id="n-vol" type="range" min="0.1" max="1" step="0.1" value="' + p.vol + '" style="width:100%"></div></div>' +
+      '<label class="check" style="margin:4px 0 10px"><input type="checkbox" id="n-vib"' + (p.vib ? ' checked' : '') + '> Getar (HP)</label><button class="btn sm" id="n-test">Uji Suara</button>' +
+      '<div class="h-title" style="font-size:14px;margin:18px 0 6px">Pemberitahuan browser</div>' +
+      '<label class="check"><input type="checkbox" id="n-desk"' + (p.desk && perm === 'granted' ? ' checked' : '') + (perm === 'unsupported' || perm === 'denied' ? ' disabled' : '') + '> Tampilkan pemberitahuan saat jendela tidak aktif</label>' +
+      '<div class="muted" style="font-size:11.5px;margin-top:4px" id="n-permtxt">' + (perm === 'denied' ? 'Diblokir di pengaturan browser. Izinkan lewat ikon gembok di bilah alamat.' : perm === 'unsupported' ? 'Browser ini tidak mendukung pemberitahuan.' : 'Notifikasi muncul selama aplikasi terbuka di tab atau aplikasi terpasang.') + '</div>' +
+      '<div class="h-title" style="font-size:14px;margin:18px 0 6px">Pasang aplikasi</div>' + installHtml(),
+    actions: [{ label: 'Tutup', onClick: () => true }] });
+  const save = () => { const q = { on: $('#n-on', m.el).checked, tone: $('#n-tone', m.el).value, vol: +$('#n-vol', m.el).value, vib: $('#n-vib', m.el).checked, desk: $('#n-desk', m.el).checked }; nSave(q); return q; };
+  m.el.addEventListener('change', async e => {
+    if (e.target.id === 'n-desk' && e.target.checked && window.Notification && Notification.permission !== 'granted') {
+      let r = 'denied'; try { r = await Notification.requestPermission(); } catch (er) { /* abaikan */ }
+      if (r !== 'granted') { e.target.checked = false; toast('Izin pemberitahuan tidak diberikan.', 'err'); }
+    }
+    save();
+  });
+  $('#n-test', m.el).onclick = () => { const q = save(); Snd.unlock(); if (!Snd.play(q.tone, q.vol)) toast('Browser memblokir suara. Ketuk sekali lagi.', 'err'); };
+  const inst = $('#n-inst', m.el); if (inst) inst.onclick = async () => { try { deferredInstall.prompt(); await deferredInstall.userChoice; } catch (e) { /* abaikan */ } deferredInstall = null; };
+}
+/* ---------- Pengumuman: detail + lampiran memorandum (lihat & unduh) ---------- */
+let _pdfjs = null;
+function loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (_pdfjs) return _pdfjs;
+  const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  _pdfjs = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = base + 'pdf.min.js';
+    s.onload = async () => {
+      try { const t = await (await fetch(base + 'pdf.worker.min.js')).text(); window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([t], { type: 'text/javascript' })); res(window.pdfjsLib); }
+      catch (e) { _pdfjs = null; rej(e); }
+    };
+    s.onerror = () => { _pdfjs = null; rej(new Error('Penampil PDF tidak dapat dimuat.')); }; document.head.appendChild(s);
+  });
+  return _pdfjs;
+}
+async function renderPdfInto(box, b64) {
+  const lib = await loadPdfJs(), bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const doc = await lib.getDocument({ data: u }).promise, n = Math.min(doc.numPages, 20); box.innerHTML = '';
+  const w = Math.max(280, box.clientWidth - 2), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  for (let i = 1; i <= n; i++) {
+    const pg = await doc.getPage(i), v0 = pg.getViewport({ scale: 1 }), sc = w / v0.width, v = pg.getViewport({ scale: sc * dpr });
+    const cv = document.createElement('canvas'); cv.width = v.width; cv.height = v.height; cv.style.cssText = 'width:100%;height:auto;display:block;margin-bottom:8px;border-radius:6px;background:#fff';
+    box.appendChild(cv); await pg.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise;
+  }
+  if (doc.numPages > n) box.insertAdjacentHTML('beforeend', '<div class="muted" style="text-align:center;font-size:12px">Menampilkan ' + n + ' dari ' + doc.numPages + ' halaman. Unduh untuk membaca seluruhnya.</div>');
+}
+function annDetail(it, sub) {
+  const L = it.lampiran, isPdf = L && /pdf/i.test(L.mime || ''), isImg = L && /^image\//.test(L.mime || '');
+  const m = modal({ title: it.judul, sub: sub || fmtDate(it.tgl), wide: true,
+    body: '<div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.55">' + esc(it.isi) + '</div>' +
+      (L ? '<div style="margin-top:16px;border-top:1px solid var(--line2);padding-top:12px"><div class="row between" style="gap:10px;flex-wrap:wrap"><div class="row" style="gap:8px;min-width:0">' + ic('file') + '<b style="overflow-wrap:anywhere">' + esc(L.nama) + '</b></div>' +
+        '<span class="row" style="gap:8px"><button class="btn sm" id="ad-view">' + ic('eye', 'sm') + 'Lihat Memo</button><button class="btn sm primary" id="ad-dl">' + ic('download', 'sm') + 'Unduh</button></span></div><div id="ad-box" style="margin-top:12px;max-height:60vh;overflow:auto;display:none;background:var(--sand);border-radius:10px;padding:8px"></div></div>' : ''),
+    actions: [{ label: 'Tutup', onClick: () => true }] });
+  if (!L) return m;
+  let f = null; const get = async () => f || (f = await api('ann.file', { id: it.id }));
+  const view = async b => {
+    const box = $('#ad-box', m.el) || document.createElement('div'); box.style.display = ''; box.innerHTML = '<div class="empty">Memuat memo…</div>';
+    try {
+      const d = await get();
+      if (isImg) box.innerHTML = '<img alt="Memorandum" style="width:100%;height:auto;border-radius:6px;display:block" src="data:' + esc(d.mime) + ';base64,' + d.data + '">';
+      else if (isPdf) await renderPdfInto(box, d.data);
+      else box.innerHTML = '<div class="empty">Format tidak dapat ditampilkan. Gunakan tombol Unduh.</div>';
+    } catch (e) { box.innerHTML = '<div class="empty">' + esc(e.message || 'Memo tidak dapat ditampilkan') + '. Gunakan tombol Unduh.</div>'; }
+  };
+  $('#ad-view', m.el).onclick = e => busy(e.currentTarget, () => view());
+  $('#ad-dl', m.el).onclick = e => busy(e.currentTarget, async () => { try { const d = await get(); download(d.name || L.nama, d.mime, d.data); } catch (er) { toast(er.message, 'err'); } });
+  if (isImg || isPdf) $('#ad-view', m.el).click();
+  return m;
+}
+
+/* ---------- Pengenalan wajah: sidik wajah dihitung di browser (face-api), dicocokkan di server ---------- */
+const FACE_CDN = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/', FACE_LIB = FACE_CDN + 'dist/face-api.js', FACE_MODELS = FACE_CDN + 'model/';
+const Face = {
+  _p: null,
+  on() { const f = S.boot && S.boot.face; return !!(f && f.tersedia && f.aktif); },
+  enrolled() { return !!(S.boot && S.boot.face && S.boot.face.terdaftar); },
+  /** Memuat pustaka + model sekali (±7 MB, di-cache browser). Dipanggil lebih awal saat layar absen terbuka. */
+  load() {
+    if (this._p) return this._p;
+    this._p = (async () => {
+      if (!window.faceapi) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = FACE_LIB; s.onload = res; s.onerror = () => rej(new Error('Modul pengenal wajah tidak dapat dimuat. Periksa koneksi internet.')); document.head.appendChild(s); });
+      const n = window.faceapi.nets;
+      if (!window.faceapi.__ready) { await Promise.all([n.tinyFaceDetector.loadFromUri(FACE_MODELS), n.faceLandmark68TinyNet.loadFromUri(FACE_MODELS), n.faceRecognitionNet.loadFromUri(FACE_MODELS)]); }
+      return window.faceapi;
+    })().catch(e => { this._p = null; throw e; });
+    return this._p;
+  },
+  /** Sidik wajah (128 angka) dari <video>/<img>/<canvas>; null bila wajah tidak terdeteksi. */
+  async describe(src) {
+    const f = await this.load();
+    const d = await f.detectSingleFace(src, new f.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })).withFaceLandmarks(true).withFaceDescriptor();
+    return d ? Array.from(d.descriptor) : null;
+  }
+};
+function faceStatusRefresh() { return api('face.status').then(f => { if (S.boot) S.boot.face = f; return f; }); }
+function openFaceEnroll(done) {
+  const need = (S.boot.face && S.boot.face.min) || 3, got = []; let stream = null, fin = false;
+  const stop = () => { if (stream) { stream.getTracks().forEach(x => x.stop()); stream = null; } };
+  const m = modal({ title: 'Daftarkan Wajah', sub: 'Dipakai untuk mengenali Anda saat absen. Lepas masker/kacamata gelap, cari cahaya yang cukup, hadap lurus ke kamera.',
+    body: '<div class="cam" id="fe-cam" style="max-width:320px;margin:0 auto"><video id="fe-vid" autoplay playsinline muted></video><div class="face"></div></div><div id="fe-dots" class="row" style="justify-content:center;gap:8px;margin:12px 0 4px"></div><div id="fe-msg" class="muted" style="text-align:center;font-size:12.5px;min-height:18px">Menyiapkan kamera…</div>',
+    actions: [{ label: 'Batal', onClick: () => { stop(); return true; } }, { label: 'Ambil Sampel', cls: 'primary', onClick: async () => {
+      if (fin) return false;
+      const b = $('.sheet .btn.primary', m.el) || null, msg = $('#fe-msg', m.el);
+      if (!stream) { msg.textContent = 'Kamera belum aktif.'; return false; }
+      msg.textContent = 'Memeriksa wajah…';
+      try {
+        const d = await Face.describe($('#fe-vid', m.el));
+        if (!d) { msg.textContent = 'Wajah tidak terdeteksi. Hadap kamera dan tambah cahaya, lalu ulangi.'; return false; }
+        got.push(d); dots();
+        if (got.length < need) { msg.textContent = 'Sampel ' + got.length + ' dari ' + need + ' tersimpan. Ubah sedikit posisi kepala lalu ambil lagi.'; return false; }
+        fin = true; msg.textContent = 'Menyimpan…';
+        await api('face.enroll', { descs: got }); await faceStatusRefresh(); stop();
+        toast('Wajah berhasil didaftarkan.', 'ok'); if (done) done(); return true;
+      } catch (e) { got.length = 0; fin = false; dots(); msg.textContent = e.message; toast(e.message, 'err'); return false; }
+    } }] });
+  const dots = () => { ($('#fe-dots', m.el)||NUL).innerHTML = Array.from({ length: need }, (_, i) => '<span style="width:12px;height:12px;border-radius:50%;background:' + (i < got.length ? 'var(--teal)' : 'var(--sand)') + '"></span>').join(''); };
+  dots();
+  const ob = new MutationObserver(() => { if (!document.body.contains(m.el)) { stop(); ob.disconnect(); } }); ob.observe(document.body, { childList: true, subtree: true });
+  Face.load().catch(e => { $('#fe-msg', m.el).textContent = e.message; });
+  startCam($('#fe-vid', m.el)).then(st => { stream = st; $('#fe-msg', m.el).textContent = st ? 'Posisikan wajah di tengah lalu tekan Ambil Sampel.' : (camWhy || 'Kamera tidak dapat dibuka.'); });
+}

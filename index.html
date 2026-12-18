@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#312E81">
+  <title>Next One</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+  <link media="print" onload="this.media='all'" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Next One">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preload" as="script" href="app.js?v=5">
+  <link rel="stylesheet" href="style.css?v=5">
+</head>
+<body>
+  <div id="root"><div style="min-height:100dvh;display:grid;place-items:center"><div id="pre" style="text-align:center"><div class="skel" style="width:120px;height:14px"></div></div></div></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <input type="file" id="file-pick" hidden>
+  <script src="config.js"></script>
+  <script>
+  (function () {
+    var API = window.NEXTONE_API, MK = 'no_meta_v1', started = false;
+    var q = new URLSearchParams(location.search);
+    window.__PAGE__ = (q.get('page') || '').replace(/[^a-z]/g, '').slice(0, 20);
+    window.__BRAND__ = {}; window.__READS__ = []; window.__WRITES__ = [];
+    try { var l = localStorage.getItem('shr_logo'); if (l && /^data:image\//.test(l)) { var im = new Image(); im.alt = ''; im.src = l; im.style.cssText = 'height:64px;max-width:200px;object-fit:contain'; var p = document.getElementById('pre'); p.innerHTML = ''; p.appendChild(im); } } catch (e) {}
+    function fail(msg) { document.getElementById('root').innerHTML = '<div style="min-height:100dvh;display:grid;place-items:center;padding:24px;font-family:sans-serif;text-align:center"><div><h3>Tidak dapat terhubung ke server</h3><p style="color:#64748b">' + msg + '</p><button onclick="location.reload()">Coba lagi</button></div></div>'; }
+    function start(m) {
+      if (started) return; started = true;
+      window.__READS__ = m.reads || []; window.__WRITES__ = m.writes || []; window.__BRAND__ = m.brand || {};
+      var s = document.createElement('script'); s.src = 'app.js?v=5';
+      s.onload = function () { boot(); }; s.onerror = function () { fail('Gagal memuat aplikasi.'); };
+      document.body.appendChild(s);
+    }
+    function fetchMeta() {
+      return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ n: 'app.meta', p: {}, t: '' }), redirect: 'follow' })
+        .then(function (r) { return r.json(); })
+        .then(function (r) { var m = (r && r.data) || r || {}; try { localStorage.setItem(MK, JSON.stringify(m)); } catch (e) {} return m; });
+    }
+    if (!API || /GANTI_DENGAN/.test(API)) { fail('URL Apps Script belum diisi di <code>config.js</code>.'); return; }
+    var cached = null; try { cached = JSON.parse(localStorage.getItem(MK) || 'null'); } catch (e) {}
+    if (cached && cached.reads) {
+      /* kunjungan berikutnya: mulai seketika dari cache, perbarui diam-diam untuk kunjungan selanjutnya */
+      start(cached); fetchMeta().catch(function () {});
+    } else {
+      fetchMeta().then(start).catch(function () { fail('Periksa koneksi internet, dan pastikan Web App Apps Script sudah di-deploy dengan akses "Anyone".'); });
+    }
+  })();
+  </script>
+  <script>if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });</script>
+</body>
+</html>

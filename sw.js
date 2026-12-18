@@ -1,0 +1,20 @@
+/* Service worker Next One: hanya menyimpan cangkang tampilan. Data (Apps Script) TIDAK pernah di-cache. */
+const VER = 'nextone-v5';
+const SHELL = ['./', 'index.html', 'app.js?v=5', 'style.css?v=5', 'manifest.json', 'favicon.png', 'logo.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VER).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== location.origin) return;       /* API Google & CDN: langsung ke jaringan */
+  if (u.pathname.endsWith('/config.js')) { e.respondWith(fetch(r).catch(() => caches.match(r))); return; } /* URL API selalu terbaru */
+  /* stale-while-revalidate: tampil cepat dari cache, diam-diam diperbarui */
+  e.respondWith(caches.open(VER).then(c => c.match(r).then(hit => {
+    const net = fetch(r).then(res => { if (res && res.ok) c.put(r, res.clone()); return res; }).catch(() => hit);
+    return hit || net;
+  })));
+});
