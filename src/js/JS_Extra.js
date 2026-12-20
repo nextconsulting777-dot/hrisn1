@@ -84,12 +84,12 @@ function logoFromFile(f) {
 }
 function applyBrand() {
   const l = brandLogo(); if (l) store('shr_logo', l, true); else store('shr_logo', null);
-  document.querySelectorAll('.side .brand i, .brandmini i, .login .logo-sq').forEach(n => { n.innerHTML = brandMark(); n.classList.toggle('has-img', !!l); });
+  document.querySelectorAll('.side .brand i, .brandmini i, .login .logo-sq').forEach(n => { n.innerHTML = brandMark(); n.classList.toggle('has-img', !!l); }); { const hw = document.querySelector('.login .lg-wm'); if (hw) hw.style.display = l ? 'none' : ''; }
   try { let k = document.querySelector('link[rel~=icon]'); if (l) { if (!k) { k = document.createElement('link'); k.rel = 'icon'; document.head.appendChild(k); } k.href = l; } } catch (e) { /* abaikan */ }
 }
 async function loadLoginBrand() {
-  const B = window.__BRAND__; if (B && 'logo' in B) { const co = $('#lg-co'); if (co && B.nama) co.textContent = B.nama; if (B.logo) store('shr_logo', B.logo, true); else store('shr_logo', null); const sq = $('.login .logo-sq'); if (sq) { sq.innerHTML = brandMark(); sq.classList.toggle('has-img', !!B.logo); } return; }
-  try { const b = await api('brand.pub'); window.__GCID__ = b.googleClientId || ''; const co = $('#lg-co'); if (co && b.nama) co.textContent = b.nama; if (b.logo) store('shr_logo', b.logo, true); else store('shr_logo', null); const sq = $('.login .logo-sq'); if (sq) { sq.innerHTML = brandMark(); sq.classList.toggle('has-img', !!b.logo); } } catch (e) { /* abaikan */ }
+  const B = window.__BRAND__; if (B && 'logo' in B) { const co = $('#lg-co'); if (co && B.nama) co.textContent = B.nama; if (B.logo) store('shr_logo', B.logo, true); else store('shr_logo', null); const sq = $('.login .logo-sq'); if (sq) { sq.innerHTML = brandMark(); sq.classList.toggle('has-img', !!B.logo); } const hw = $('.login .lg-wm'); if (hw) hw.style.display = B.logo ? 'none' : ''; return; }
+  try { const b = await api('brand.pub'); window.__GCID__ = b.googleClientId || ''; const co = $('#lg-co'); if (co && b.nama) co.textContent = b.nama; if (b.logo) store('shr_logo', b.logo, true); else store('shr_logo', null); const sq = $('.login .logo-sq'); if (sq) { sq.innerHTML = brandMark(); sq.classList.toggle('has-img', !!b.logo); } const hw = $('.login .lg-wm'); if (hw) hw.style.display = b.logo ? 'none' : ''; } catch (e) { /* abaikan */ }
 }
 
 VIEWS.brand = {
@@ -140,7 +140,7 @@ VIEWS.vendor = {
     on(el, 'click', '#v-reset', b => busy(b, async () => { if (!(await confirmDlg('Lepas kunci lisensi?', 'Aplikasi kembali ke masa percobaan.'))) return; await api('vendor.reset'); toast('Kunci dilepas.', 'ok'); re(); }));
     on(el, 'click', '#v-trial-s', b => busy(b, async () => { const r = await api('vendor.trial', { hari: $('#v-trial', el).value }); toast('Sisa masa percobaan ' + r.sisa + ' hari.', 'ok'); re(); }));
     on(el, 'click', '#v-int', b => busy(b, async () => { await api('vendor.internal', { on: !L.internal }); toast('Mode diubah.', 'ok'); re(); }));
-    on(el, 'click', '#v-pw', b => busy(b, async () => { const r = await api('changePassword', { lama: $('#v-pl', el).value, baru: $('#v-pb', el).value }); if (r && r.token) { S.token = r.token; store('shr_token', r.token, true); } toast('Password vendor diganti.', 'ok'); $('#v-pl', el).value = ''; $('#v-pb', el).value = ''; }));
+    on(el, 'click', '#v-pw', b => busy(b, async () => { const r = await api('changePassword', { lama: $('#v-pl', el).value, baru: $('#v-pb', el).value }); if (r && r.token) { S.token = r.token; saveToken(r.token); } toast('Password vendor diganti.', 'ok'); $('#v-pl', el).value = ''; $('#v-pb', el).value = ''; }));
   }
 };
 

@@ -55,7 +55,7 @@ VIEWS.dash.render = async function (el) {
   el.innerHTML = dHead('Dashboard HR Admin', esc(fmtDateLong(d.tanggal)) + ' · Ringkasan kehadiran, pengajuan, dan payroll ' + esc(S.boot.cfg.nama_perusahaan),
     '<button class="btn sm" data-go="att">' + ic('camera') + 'Monitoring Absen</button>' + (S.boot.user.canSalary ? '<button class="btn primary sm" data-go="pay">' + ic('wallet') + 'Proses Payroll ' + esc(d.periodeLabel) + '</button>' : '')) +
     '<div class="grid4">' +
-    dStat('Hadir Hari Ini', r.hadir + ' / ' + r.aktif, h.kantor + ' Kantor · ' + h.luar + ' WFA', '<span class="chip mint">' + (d.persenHadir == null ? '-' : dfmt(d.persenHadir) + '%') + '</span>') +
+    dStat('Hadir Hari Ini', r.hadir + ' / ' + r.aktif, h.kantor + ' Kantor · ' + h.luar + ' WFA/WFH', '<span class="chip mint">' + (d.persenHadir == null ? '-' : dfmt(d.persenHadir) + '%') + '</span>') +
     dStat('Terlambat / Belum Absen', r.terlambat + ' / ' + r.belum, r.hariKerja ? 'Batas masuk ' + esc(S.boot.cfg.jam_masuk) + ' WIB' : 'Hari libur', '<span class="chip amber">Perlu Cek</span>', 'a') +
     dStat('Menunggu Persetujuan', d.pengajuan.total, d.pengajuan.cuti + ' cuti · ' + d.pengajuan.lembur + ' lembur', '<span class="chip blue">' + ic('clock') + 'Siap ditinjau</span>') +
     (pay && pay.neto != null ? dStat('Payroll ' + esc(d.periodeLabel), 'Rp ' + dfmt(pay.neto / 1e6) + ' jt', 'Jadwal bayar ' + esc(fmtDate(h.bayar)), '<span class="chip">' + esc(pay.status) + '</span>') : dStat('Payroll', '-', 'Khusus pengelola gaji')) + '</div>' +
@@ -160,7 +160,7 @@ VIEWS.att = {
   shell: 'd',
   async render(el, p) {
     const st = { tanggal: '', q: '', status: (p && p.status) || '', page: 1, pageSize: 12 }; let sel_ = null, cur = null;
-    const lokasi = x => x.sumber === 'WFA' ? ['WFA', 'blue'] : x.sumber === 'GPS luar kantor' ? ['Luar Kantor', 'amber'] : x.jam_masuk ? ['Di Kantor', 'mint'] : ['—', ''];
+    const lokasi = x => /WFA/i.test(x.sumber || '') ? ['WFA/WFH', 'blue'] : (x.sumber === 'GPS luar kantor' || /disetujui atasan/i.test(x.sumber || '')) ? ['Luar Kantor', 'amber'] : x.jam_masuk ? ['Di Kantor', 'mint'] : ['—', ''];
     const draw = async (keep) => {
       let r = await apiRetry('att.list', st);
       for (let i = 0; i < 6 && !st.tanggal0 && !r.hariKerja; i++) { st.tanggal = Util_addDays(r.tanggal, -1); r = await apiRetry('att.list', st); }
