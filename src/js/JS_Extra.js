@@ -339,13 +339,20 @@ const _alGet = k => { try { return JSON.parse(store(_alKey(k)) || '{}') || {}; }
 const _alSet = (k, o) => store(_alKey(k), JSON.stringify(o), true);
 function alCard(title, body, act, key, summary, count) {
   key = key || title; const st = _alGet(key), gone = st.d === todayStr(), open = !!st.o;
+  if (st.d === 'forever') { (S._alDel = S._alDel || {})[key] = 1; return ''; }   /* dihapus permanen oleh pengguna */
   return '<div class="card al-card' + (open ? ' open' : '') + '" data-alk="' + esc(key) + '"' + (gone ? ' hidden data-algone="1"' : '') + '>' +
     '<div class="al-head"><button type="button" class="al-tog" data-altog aria-expanded="' + open + '" title="Tampilkan / sembunyikan rincian"><span class="al-chev">' + ic('chevd', 'sm') + '</span><b class="al-t">' + esc(title) + '</b>' + (count ? '<span class="chip amber">' + esc(count) + '</span>' : '') + (summary ? '<span class="al-sum muted">' + summary + '</span>' : '') + '</button>' +
     '<button type="button" class="al-x" data-alx aria-label="Hilangkan peringatan ini" title="Hilangkan untuk hari ini">&times;</button></div>' +
     '<div class="al-body">' + body + (act ? '<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">' + act + '</div>' : '') + '</div></div>';
 }
 const alRow = (l, r, attr) => '<div class="al-row"' + (attr || '') + '><span>' + l + '</span>' + (r ? '<span class="muted">' + r + '</span>' : '') + '</div>';
+/* Baris di bawah kartu: tampilkan lagi / hapus semua yang disembunyikan / pulihkan yang sudah dihapus. */
+function alRestoreInner(n, del) {
+  return (n ? '<button type="button" class="link" data-alrestore>Tampilkan ' + n + ' peringatan yang disembunyikan</button><button type="button" class="link" data-aldelall title="Hapus permanen, tidak muncul lagi">Hapus semua</button>' : '') +
+    (del ? '<button type="button" class="link" data-alundel>Pulihkan ' + del + ' peringatan yang dihapus</button>' : '');
+}
 function absAlertHtml(a, forHome) {
+  S._alDel = {};
   if (!a || (!a.me && !a.team && !a.hr)) return '';
   let h = '';
   if (a.hr) {
@@ -369,14 +376,28 @@ function absAlertHtml(a, forHome) {
     h += alCard('Absensi Anda', rows.join('') + (lalu ? '<div class="al-sub">Bila Anda sebenarnya hadir, ajukan Koreksi Absen; atasan menyetujui lalu HR mengetahui.</div>' : ''), (forHome && m.hariIni ? '<button type="button" class="btn primary sm" data-absen>Absen Sekarang</button>' : '') + (lalu ? '<button type="button" class="btn sm" data-go="cuti" data-tab="koreksi">Ajukan Koreksi</button>' : '') + (lalu && (S.boot.modul || []).indexOf('berita_acara') >= 0 ? '<button type="button" class="btn sm" data-go="ba">Buat Berita Acara</button>' : ''), 'me', m.hariIni ? 'Anda belum absen hari ini' : 'Ada hari tanpa data absen', (m.hariIni ? 1 : 0) + (m.jumlahLalu || 0));
   }
   const hid = (h.match(/data-algone="1"/g) || []).length;
-  if (hid) h += '<div class="al-restore"><button type="button" class="link" data-alrestore>Tampilkan ' + hid + ' peringatan yang disembunyikan</button></div>';
+  const nDel = Object.keys(S._alDel || {}).length;
+  if (hid || nDel) h += '<div class="al-restore">' + alRestoreInner(hid, nDel) + '</div>';
   return h;
 }
 function absBind(el, reload) {
   if (el.__absBound) return; el.__absBound = 1;
   on(el, 'click', '[data-altog]', b => { const c = b.closest('.al-card'), o = c.classList.toggle('open'); b.setAttribute('aria-expanded', o); const k = c.dataset.alk, st = _alGet(k); st.o = o ? 1 : 0; _alSet(k, st); });
-  on(el, 'click', '[data-alx]', b => { const c = b.closest('.al-card'), k = c.dataset.alk, st = _alGet(k); st.d = todayStr(); _alSet(k, st); c.hidden = true; c.dataset.algone = '1'; const n = el.querySelectorAll('.al-card[data-algone]').length; let r = el.querySelector('.al-restore'); if (!r) { r = document.createElement('div'); r.className = 'al-restore'; r.innerHTML = '<button type="button" class="link" data-alrestore></button>'; c.parentNode.appendChild(r); } r.querySelector('button').textContent = 'Tampilkan ' + n + ' peringatan yang disembunyikan'; });
-  on(el, 'click', '[data-alrestore]', b => { el.querySelectorAll('.al-card[data-algone]').forEach(c => { c.hidden = false; delete c.dataset.algone; const st = _alGet(c.dataset.alk); delete st.d; _alSet(c.dataset.alk, st); }); const r = b.closest('.al-restore'); if (r) r.remove(); });
+  const refreshRestore = (c) => { const n = el.querySelectorAll('.al-card[data-algone]').length, del = Object.keys(S._alDel || {}).length; let r = el.querySelector('.al-restore'); if (!n && !del) { if (r) r.remove(); return; } if (!r) { r = document.createElement('div'); r.className = 'al-restore'; (c ? c.parentNode : el).appendChild(r); } r.innerHTML = alRestoreInner(n, del); };
+  on(el, 'click', '[data-alx]', b => {
+    const c = b.closest('.al-card'), k = c.dataset.alk;
+    modal({ title: 'Hilangkan peringatan ini?', sub: c.querySelector('.al-t') ? c.querySelector('.al-t').textContent : '', body: '<div class="muted" style="font-size:13.5px">Pilih <b>Sembunyikan hari ini</b> bila peringatan boleh muncul lagi besok. Pilih <b>Hapus</b> bila tidak ingin melihatnya lagi (bisa dipulihkan lewat tautan di bawah kartu).</div>',
+      actions: [{ label: 'Batal', onClick: () => true },
+        { label: 'Hapus, jangan muncul lagi', cls: 'danger', onClick: () => { const st = _alGet(k); st.d = 'forever'; _alSet(k, st); (S._alDel = S._alDel || {})[k] = 1; c.remove(); refreshRestore(null); return true; } },
+        { label: 'Sembunyikan hari ini', cls: 'primary', onClick: () => { const st = _alGet(k); st.d = todayStr(); _alSet(k, st); c.hidden = true; c.dataset.algone = '1'; refreshRestore(c); return true; } }] });
+  });
+  on(el, 'click', '[data-alrestore]', b => { el.querySelectorAll('.al-card[data-algone]').forEach(c => { c.hidden = false; delete c.dataset.algone; const st = _alGet(c.dataset.alk); delete st.d; _alSet(c.dataset.alk, st); }); refreshRestore(null); });
+  on(el, 'click', '[data-aldelall]', async b => {
+    if (!await confirmDlg('Hapus peringatan yang disembunyikan?', 'Peringatan ini tidak akan muncul lagi. Anda dapat memulihkannya lewat tautan "Pulihkan".', 'Hapus')) return;
+    el.querySelectorAll('.al-card[data-algone]').forEach(c => { const st = _alGet(c.dataset.alk); st.d = 'forever'; _alSet(c.dataset.alk, st); (S._alDel = S._alDel || {})[c.dataset.alk] = 1; c.remove(); });
+    refreshRestore(null);
+  });
+  on(el, 'click', '[data-alundel]', b => { Object.keys(S._alDel || {}).forEach(k => { const st = _alGet(k); delete st.d; _alSet(k, st); }); S._alDel = {}; if (reload) reload(); });
   on(el, 'click', '[data-absgo]', b => go('att', { tanggal: b.dataset.absgo }));
   on(el, 'click', '[data-panggil]', b => { const w = window.__absA && window.__absA.hr && window.__absA.hr.watch[+b.dataset.panggil]; if (w) panggilDlg(w, reload); });
 }

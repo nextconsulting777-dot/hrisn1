@@ -427,7 +427,7 @@ function prefetchIdle() {
     hid = 0;
   });
 }
-const NAV_MODUL = { rec: 'rekrutmen', ktr: 'kontrak', kpi: 'kpi', sp: 'sp', att: 'absensi', ba: 'berita_acara', baAdm: 'berita_acara', req: 'cuti', lembur: 'cuti', pay: 'payroll', lap: 'laporan', audit: 'laporan', jadwal: 'jadwal', absen: 'absensi', cuti: 'cuti', approvals: 'cuti', slip: 'payroll', piutang: 'piutang', jenisCuti: 'cuti', tarifLembur: 'cuti', izinJam: 'cuti', faceAdmin: 'wajah', rpt: 'laporan', instruksi: 'instruksi', instruksiAdm: 'instruksi', training: 'training', kpiSaya: 'kpisaya', trainSaya: 'trainsaya', kpiForm: 'kpisaya', kpiFormD: 'kpisaya', kpiAdm: 'kpisaya' };
+const NAV_MODUL = { rec: 'rekrutmen', ktr: 'kontrak', ktrDet: 'kontrak', kpi: 'kpi', sp: 'sp', att: 'absensi', ba: 'berita_acara', baAdm: 'berita_acara', req: 'cuti', lembur: 'cuti', pay: 'payroll', lap: 'laporan', audit: 'laporan', jadwal: 'jadwal', absen: 'absensi', cuti: 'cuti', approvals: 'cuti', slip: 'payroll', piutang: 'piutang', jenisCuti: 'cuti', tarifLembur: 'cuti', izinJam: 'cuti', faceAdmin: 'wajah', rpt: 'laporan', instruksi: 'instruksi', instruksiAdm: 'instruksi', training: 'training', kpiSaya: 'kpisaya', trainSaya: 'trainsaya', kpiForm: 'kpisaya', kpiFormD: 'kpisaya', kpiAdm: 'kpisaya' };
 const modulOk = name => { const k = NAV_MODUL[name]; if (!k) return true; const m = S.boot && S.boot.modul; return !m || m.indexOf(k) >= 0; };
 function navItems() {
   const u = S.boot.user;
@@ -461,7 +461,7 @@ function navItems() {
   const mob = u.canApprove ? [['home', 'home', 'Beranda'], ['absen', 'pin', 'Absen'], ['approvals', 'checkc', 'Persetujuan', S.pending], ['team', 'users', 'Tim Saya'], ['slip', 'slip', 'Slip']] : [['home', 'home', 'Beranda'], ['absen', 'pin', 'Absen'], ['cuti', 'calendar', 'Cuti'], ['slip', 'slip', 'Slip']];
   return mob.filter(x => modulOk(x[0]));
 }
-const NAV_ALIAS = { profil: 'home', ann: 'home', empDetail: 'emp', empImport: 'emp', src: 'emp', quota: 'req', spNew: 'sp', kpiFormD: 'kpiAdm' };
+const NAV_ALIAS = { profil: 'home', ann: 'home', empDetail: 'emp', empImport: 'emp', src: 'emp', quota: 'req', spNew: 'sp', kpiFormD: 'kpiAdm', ktrDet: 'ktr' };
 function renderShell() {
   const u = S.boot.user, root = $('#root'), items = navItems();
   const ro = S.boot.lisensi && !S.boot.lisensi.writable ? '<div class="roflag">Mode baca saja: ' + esc(S.boot.lisensi.catatan || 'lisensi tidak aktif') + '</div>' : '';

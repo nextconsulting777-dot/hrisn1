@@ -493,4 +493,5 @@ body:not(.has-m) .rem-bar{bottom:18px;left:auto;right:18px;transform:none}
 .rem-act{display:flex;gap:6px}
 .vanish{opacity:0;transform:scale(.97);transition:opacity .16s ease,transform .16s ease;pointer-events:none}
 [hidden]{display:none!important}
+.al-restore{display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center}
 
