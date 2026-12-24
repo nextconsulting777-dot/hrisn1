@@ -1,4 +1,3 @@
-
 /* =====================================================================
  * JS_Admin2 — layar HR lanjutan (bagian 1):
  * dashboard HR, pengajuan, lembur, kuota cuti, monitoring absensi, rekrutmen, kontrak
@@ -21,7 +20,7 @@ const exportPdf = (judul, sub, kolom, baris) => api('pdf.table', { judul, sub, k
 const decideQuick = async (b, id, aksi, done) => {
   let note = '';
   if (aksi === 'tolak') { note = await promptDlg('Tolak pengajuan', 'Catatan penolakan (wajib diisi)', 'Tolak', 'Tulis alasan penolakan...', true); if (note === null) return; }
-  await busy(b, async () => { const r = await api('lv.decide', { id, aksi, catatan: note }); toast('Pengajuan ' + r.status.toLowerCase() + '.', 'ok'); await done(); });
+  await optimistic('lv.decide', { id, aksi, catatan: note }, { node: b.closest('tr') || b.closest('[data-id]'), ok: r => { decideToast(r); refreshPending(); }, after: () => { if (done) done(); } });
 };
 /** Kerangka halaman daftar: memuat ulang saat cari / filter / halaman berubah. */
 function listPage(el, apiName, st, build, after) {
@@ -54,6 +53,7 @@ VIEWS.dash.render = async function (el) {
   const bars = h.divisi.map(x => '<div style="margin-bottom:12px"><div class="row between" style="font-size:12.5px;margin-bottom:5px"><span>' + esc(x.nama) + '</span><span class="muted mono">' + x.hadir + ' / ' + x.total + '</span></div><div class="prog"><i style="width:' + (x.total ? Math.round(x.hadir / x.total * 100) : 0) + '%"></i></div></div>').join('');
   el.innerHTML = dHead('Dashboard HR Admin', esc(fmtDateLong(d.tanggal)) + ' · Ringkasan kehadiran, pengajuan, dan payroll ' + esc(S.boot.cfg.nama_perusahaan),
     '<button class="btn sm" data-go="att">' + ic('camera') + 'Monitoring Absen</button>' + (S.boot.user.canSalary ? '<button class="btn primary sm" data-go="pay">' + ic('wallet') + 'Proses Payroll ' + esc(d.periodeLabel) + '</button>' : '')) +
+    '<div id="abs-alert"></div>' +
     '<div class="grid4">' +
     dStat('Hadir Hari Ini', r.hadir + ' / ' + r.aktif, h.kantor + ' Kantor · ' + h.luar + ' WFA/WFH', '<span class="chip mint">' + (d.persenHadir == null ? '-' : dfmt(d.persenHadir) + '%') + '</span>') +
     dStat('Terlambat / Belum Absen', r.terlambat + ' / ' + r.belum, r.hariKerja ? 'Batas masuk ' + esc(S.boot.cfg.jam_masuk) + ' WIB' : 'Hari libur', '<span class="chip amber">Perlu Cek</span>', 'a') +
@@ -61,10 +61,11 @@ VIEWS.dash.render = async function (el) {
     (pay && pay.neto != null ? dStat('Payroll ' + esc(d.periodeLabel), 'Rp ' + dfmt(pay.neto / 1e6) + ' jt', 'Jadwal bayar ' + esc(fmtDate(h.bayar)), '<span class="chip">' + esc(pay.status) + '</span>') : dStat('Payroll', '-', 'Khusus pengelola gaji')) + '</div>' +
     knDashCard(d) +
     '<div class="twocol" style="margin-top:18px"><div class="card"><div class="row between"><div><h3 class="h-title">Persetujuan Tertunda</h3><div class="h-sub">Pengajuan cuti, izin, dan lembur terbaru</div></div><button class="linkbtn" data-go="req" style="color:var(--brand);font-weight:600;font-size:12.5px">Lihat Semua</button></div><div id="hd-p" style="margin-top:10px">' +
-    (pend.length ? pend.map(i => '<div class="lrow" data-id="' + i.id + '" style="padding:12px 0"><div class="lmain"><div class="row" style="gap:8px;flex-wrap:wrap"><b>' + esc(i.nama) + '</b>' + reqChip(i) + '</div><div class="ldet">' + esc(reqDetail(i)) + '</div><div class="lalasan">' + esc(i.alasan) + '</div></div><div class="lact"><button class="btn sm teal" data-act="setuju">Setujui</button><button class="btn sm" data-act="tolak">Tolak</button></div></div>').join('') : '<div class="empty">Tidak ada pengajuan menunggu.</div>') + '</div></div>' +
+    (pend.length ? pend.map(i => '<div class="lrow" data-id="' + i.id + '" style="padding:12px 0"><div class="lmain"><div class="row" style="gap:8px;flex-wrap:wrap"><b>' + esc(i.nama) + '</b>' + reqChip(i) + '</div><div class="ldet">' + esc(reqDetail(i)) + '</div>' + tahapInfo(i) + '<div class="lalasan">' + esc(i.alasan) + '</div></div><div class="lact"><button class="btn sm teal" data-act="setuju">' + esc(i.aksiLabel || 'Setujui') + '</button><button class="btn sm" data-act="tolak">Tolak</button></div></div>').join('') : '<div class="empty">Tidak ada pengajuan menunggu.</div>') + '</div></div>' +
     '<div class="col" style="gap:18px"><div class="card"><div class="row between"><h3 class="h-title">Kehadiran Per Divisi</h3><span class="muted" style="font-size:12px">Hari ini</span></div><div style="margin-top:12px">' + bars + '</div></div>' +
     '<div class="card"><div class="row" style="gap:10px"><div class="logo-sq" style="width:36px;height:36px">' + ic('sheet') + '</div><div style="flex:1"><b>Google Workspace Sync</b><div class="muted" style="font-size:12px">Data karyawan dari Google Sheet tertaut · terakhir sinkron ' + esc(em.lastSync ? fmtStamp(em.lastSync) : '-') + '</div></div><span class="chip mint">Normal</span></div>' +
     '<div class="row" style="gap:8px;margin-top:12px">' + (em.sheetUrl ? '<a class="btn sm" id="hd-open" target="_blank" rel="noopener" href="' + esc(em.sheetUrl) + '">' + ic('ext') + 'Tampilkan Google Sheet</a><button class="btn teal sm" id="hd-sync">' + ic('refresh') + 'Sinkronkan</button>' : '<button class="btn teal sm" id="hd-link">Tautkan Sheet</button>') + '</div></div></div></div>';
+  absAlertLoad(el);
   on(el, 'click', '[data-go]', b => go(b.dataset.go));
   on(el, 'click', '[data-act]', b => decideQuick(b, b.closest('[data-id]').dataset.id, b.dataset.act, () => go('dash')));
   if ($('#hd-link')) $('#hd-link').onclick = () => go('src');
@@ -74,12 +75,12 @@ VIEWS.dash.render = async function (el) {
 /* ============================ PENGAJUAN CUTI/IZIN (HR) ============================ */
 function approvalTable(r, st, lembur) {
   const rows = r.items.map(x => {
-    const act = x.status === 'Menunggu' ? '<div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm teal" data-act="setuju">Setujui</button><button class="btn sm" data-act="tolak">Tolak</button></div>' : '<button class="linkbtn" data-detail="' + x.id + '" style="color:var(--brand);font-weight:600">Detail</button>';
+    const act = x.status === 'Menunggu' ? '<div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm teal" data-act="setuju">' + (x.tahap === 'hrd' ? 'Mengetahui &amp; Setujui' : 'Setujui (mewakili atasan)') + '</button><button class="btn sm" data-act="tolak">Tolak</button></div>' : '<button class="linkbtn" data-detail="' + x.id + '" style="color:var(--brand);font-weight:600">Detail</button>';
     const when = lembur ? fmtDate(x.mulai) + '<div class="mono muted" style="font-size:11px">' + esc(x.jam_mulai) + ' – ' + esc(x.jam_selesai) + '</div>' : esc(fmtRange(x.mulai, x.selesai)) + '<div class="muted" style="font-size:11px">' + (x.jam_mulai ? esc(x.jam_mulai) + '–' + esc(x.jam_selesai) : (x.durasi || 0) + ' hari') + '</div>';
     const mid = lembur ? '<td>' + dfmt(x.durasi) + ' jam' + (x.tarif != null ? '<div class="mono muted" style="font-size:11px">' + rp(x.tarif) + '</div>' : '') + '</td>' : '<td><span class="chip ' + (x.tipe === 'cuti' ? 'mint' : 'blue') + '">' + esc(x.jenis) + '</span></td>';
     const quota = lembur ? '' : '<td class="muted">' + (x.sisa != null ? 'Sisa ' + x.sisa + ' hari' : '—') + '</td>';
     return '<tr data-id="' + x.id + '"><td>' + personCell(x) + '</td>' + (lembur ? '<td>' + when + '</td>' + mid : mid + '<td>' + when + '</td>' + quota) +
-      '<td style="max-width:240px"><div style="font-size:12.5px;overflow-wrap:anywhere">' + esc(x.alasan) + '</div>' + (x.lampiran ? '<button class="linkbtn" data-att="' + x.id + '">' + ic('clip', 'sm') + ' Lampiran</button>' : '') + '</td><td>' + chipS(x.status) + '</td><td class="r">' + act + '</td></tr>';
+      '<td style="max-width:240px"><div style="font-size:12.5px;overflow-wrap:anywhere">' + esc(x.alasan) + '</div>' + (x.lampiran ? '<button class="linkbtn" data-att="' + x.id + '">' + ic('clip', 'sm') + ' Lampiran</button>' : '') + '</td><td>' + chipS(x.status) + (x.tahap ? '<div class="muted" style="font-size:11px;margin-top:3px">' + (x.tahap === 'atasan' ? 'Menunggu atasan' : 'Disetujui atasan' + (x.atasan_nama ? ' (' + esc(x.atasan_nama) + ')' : '') + ', menunggu HR') + '</div>' : '') + '</td><td class="r">' + act + '</td></tr>';
   }).join('');
   const head = lembur ? [['Karyawan'], ['Tanggal & Jam'], ['Durasi & Tarif'], ['Alasan Lembur'], ['Status'], ['Aksi', 'r']] : [['Karyawan'], ['Jenis'], ['Tanggal & Durasi'], ['Kuota'], ['Alasan & Lampiran'], ['Status'], ['Aksi', 'r']];
   return tblWrap(head, rows || emptyRow(head.length, 'Tidak ada pengajuan pada filter ini.'), pagerHtml(r.page, r.pageSize, r.total, 'pengajuan'));
@@ -159,16 +160,24 @@ VIEWS.quota = {
 VIEWS.att = {
   shell: 'd',
   async render(el, p) {
-    const st = { tanggal: '', q: '', status: (p && p.status) || '', page: 1, pageSize: 12 }; let sel_ = null, cur = null;
+    const st = { tanggal: (p && p.tanggal) || '', tanggal0: (p && p.tanggal) ? 1 : 0, q: '', status: (p && p.status) || '', page: 1, pageSize: 12 }; let sel_ = null, cur = null;
     const lokasi = x => /WFA/i.test(x.sumber || '') ? ['WFA/WFH', 'blue'] : (x.sumber === 'GPS luar kantor' || /disetujui atasan/i.test(x.sumber || '')) ? ['Luar Kantor', 'amber'] : x.jam_masuk ? ['Di Kantor', 'mint'] : ['—', ''];
+    const rowAct = (x, r) => {
+      let h = '';
+      if (x.ba) { const w = x.ba.status === 'Menunggu Atasan'; h += icoBtn(w ? 'eye' : 'file', 'data-bareview="' + x.ba.id + '"', w ? 'Berita acara menunggu TTD atasan' : 'Tinjau berita acara (' + x.ba.status + ')', w ? '' : 'primary'); }
+      if (x.pending) h += icoBtn('warn', 'data-alpa="' + x.id + '"' + (r.canDecide ? '' : ' disabled'), r.canDecide ? 'Tindakan HR: alpa / hadir / sakit / izin' : 'Bisa diputuskan setelah jam pulang (' + r.jamPulang + ')');
+      else if (/^HRD \(/.test(x.alpaSumber || '') || (x.status === 'Alpa' && x.alpaSumber === 'Sistem')) h += icoBtn('refresh', 'data-unalpa="' + x.id + '"', 'Batalkan keputusan HR');
+      return h;
+    };
     const draw = async (keep) => {
       let r = await apiRetry('att.list', st);
       for (let i = 0; i < 6 && !st.tanggal0 && !r.hariKerja; i++) { st.tanggal = Util_addDays(r.tanggal, -1); r = await apiRetry('att.list', st); }
       st.tanggal0 = 1; st.tanggal = r.tanggal; cur = r; const s = r.summary;
-      const chips = [['', 'Semua', r.total], ['Tepat Waktu', 'Tepat Waktu', s.tepat], ['Terlambat', 'Terlambat', s.terlambat], ['Belum Absen', 'Belum Absen', s.belum]];
-      el.innerHTML = dHead('Monitoring Absensi', esc(fmtDateLong(r.tanggal)) + ' · ' + s.hadir + ' hadir · ' + s.cutiIzin + ' cuti · ' + s.belum + ' belum absen' + (r.libur ? ' · Libur: ' + esc(r.libur) : ''), '<input class="in" type="date" id="a-date" value="' + esc(r.tanggal) + '" style="width:auto">') +
+      const past = r.tanggal < r.hariIni, pk = past ? 'Belum Konfirmasi' : 'Belum Absen';
+      const chips = [['', 'Semua', r.total], ['Tepat Waktu', 'Tepat Waktu', s.tepat], ['Terlambat', 'Terlambat', s.terlambat], [pk, pk, s.belum], ['Alpa', 'Alpa', s.alpa]];
+      el.innerHTML = dHead('Monitoring Absensi', esc(fmtDateLong(r.tanggal)) + ' · ' + s.hadir + ' hadir · ' + s.cutiIzin + ' cuti · ' + s.belum + (past ? ' belum dikonfirmasi' : ' belum absen') + (s.alpa ? ' · ' + s.alpa + ' alpa' : '') + (r.libur ? ' · Libur: ' + esc(r.libur) : ''), (r.canDecide && s.belum ? '<button class="btn sm" id="a-alpa-all">' + ic('warn', 'sm') + 'Tindakan HR (' + s.belum + ')</button>' : '') + '<input class="in" type="date" id="a-date" value="' + esc(r.tanggal) + '" style="width:auto">') +
         '<div class="toolbar">' + searchBox(st.q) + '<div class="pills">' + chips.map(c => '<button class="pill ' + (st.status === c[0] ? 'on' : '') + '" data-f="' + esc(c[0]) + '">' + c[1] + (c[2] !== undefined ? ' (' + c[2] + ')' : '') + '</button>').join('') + '</div></div>' +
-        '<div class="twocol"><div>' + tblWrap([['Foto & Karyawan'], ['Masuk'], ['Pulang'], ['Lokasi'], ['Status']], r.items.map(x => { const l = lokasi(x); return '<tr data-e="' + x.id + '" style="cursor:pointer;' + (sel_ === x.id ? 'background:var(--peach)' : '') + '"><td><div class="row" style="gap:10px"><div class="avatar sm">' + esc(x.initials) + '</div><div><b>' + esc(x.nama) + '</b><div class="muted mono" style="font-size:11px">' + esc(x.nik) + ' · ' + esc(x.departemen) + '</div></div></div></td><td class="mono">' + esc(x.jam_masuk || '--:--') + '</td><td class="mono">' + esc(x.jam_pulang || '--:--') + '</td><td><span class="chip ' + l[1] + '">' + l[0] + '</span></td><td>' + statusChip(x.status) + '</td></tr>'; }).join('') || emptyRow(5, 'Tidak ada data.'), pagerHtml(r.page, r.pageSize, r.total, 'karyawan')) + '</div>' +
+        '<div class="twocol"><div>' + tblWrap([['Foto & Karyawan'], ['Masuk'], ['Pulang'], ['Lokasi'], ['Status'], ['Aksi', 'r']], r.items.map(x => { const l = lokasi(x); return '<tr data-e="' + x.id + '" style="cursor:pointer;' + (sel_ === x.id ? 'background:var(--peach)' : '') + '"><td><div class="row" style="gap:10px"><div class="avatar sm">' + esc(x.initials) + '</div><div><b>' + esc(x.nama) + '</b><div class="muted mono" style="font-size:11px">' + esc(x.nik) + ' · ' + esc(x.departemen) + '</div></div></div></td><td class="mono">' + esc(x.jam_masuk || '--:--') + '</td><td class="mono">' + esc(x.jam_pulang || '--:--') + '</td><td><span class="chip ' + l[1] + '">' + l[0] + '</span></td><td>' + statusChip(x.status) + '</td><td class="r" style="white-space:nowrap">' + rowAct(x, r) + '</td></tr>'; }).join('') || emptyRow(6, 'Tidak ada data.'), pagerHtml(r.page, r.pageSize, r.total, 'karyawan')) + '</div>' +
         '<div class="card" id="a-side"><div class="empty">Pilih karyawan untuk melihat foto selfie dan koordinat.</div></div></div>';
       if (keep) { const q = $('#q', el); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
       if (sel_) showSide(sel_);
@@ -189,7 +198,28 @@ VIEWS.att = {
     el.addEventListener('input', debounce(e => { if (e.target.id === 'q') { st.q = e.target.value; st.page = 1; safe(true); } }, 350));
     on(el, 'click', '[data-pg]', b => { st.page += +b.dataset.pg; safe(); });
     on(el, 'click', '[data-f]', b => { st.status = b.dataset.f; st.page = 1; safe(); });
-    on(el, 'click', 'tr[data-e]', tr => showSide(tr.dataset.e));
+    on(el, 'click', 'tr[data-e]', (tr, ev) => { if (ev.target.closest('button')) return; showSide(tr.dataset.e); });
+    const alpaDlg = async ids => {
+      let items, opsi = cur.opsi || [];
+      if (ids) items = ids.map(id => cur.items.find(i => i.id === id)).filter(Boolean).map(i => ({ id: i.id, nama: i.nama, nik: i.nik, departemen: i.departemen, ba: i.ba }));
+      else { const pr = await api('att.pending', { tanggal: cur.tanggal }); items = pr.items; opsi = pr.opsi || opsi; }
+      if (!items.length) return toast('Tidak ada karyawan yang perlu diputuskan.', 'ok');
+      const list = items.map(i => '<label class="row" style="gap:10px;padding:7px 0;border-bottom:1px solid var(--line2);cursor:pointer"><input type="checkbox" data-ai="' + esc(i.id) + '"' + (i.ba && i.ba.status !== 'Menunggu Atasan' ? ' disabled' : ' checked') + '><span><b>' + esc(i.nama) + '</b> <span class="muted mono" style="font-size:11.5px">' + esc(i.nik) + (i.departemen ? ' · ' + esc(i.departemen) : '') + '</span>' + (i.ba ? '<span class="muted" style="display:block;font-size:12px">' + (i.ba.status === 'Menunggu Atasan' ? 'Ada berita acara, menunggu TTD atasan' : 'Berita acara menunggu keputusan HRD (putuskan lewat tombol berita acara)') + '</span>' : '') + '</span></label>').join('');
+      const opts = opsi.map((o, n) => '<label class="row" style="gap:8px;padding:5px 0;cursor:pointer"><input type="radio" name="al-o" value="' + esc(o.k) + '"' + (n === 0 ? ' checked' : '') + '><span>' + esc(o.label) + (o.alpa ? ' <span class="muted" style="font-size:11.5px">— dihitung potongan di payroll</span>' : '') + '</span></label>').join('');
+      modal({ title: 'Tindakan HR: tidak absen', sub: fmtDateLong(cur.tanggal), wide: items.length > 6,
+        body: '<div class="muted" style="font-size:13px;margin-bottom:10px">Karyawan berikut tidak memiliki data absen. Pilih tindakan, lalu hilangkan centang bagi yang tidak termasuk.</div><div style="max-height:220px;overflow:auto;margin-bottom:12px">' + list + '</div><div class="sect" style="margin:0 0 4px">Tindakan</div>' + opts + '<div style="margin-top:10px">' + fldHtml('al-n', 'Catatan (opsional)', inp('al-n', '', 'text', 'maxlength="200" placeholder="Mis. tidak ada kabar"')) + '</div>',
+        actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan Keputusan', cls: 'primary', onClick: async m => {
+          const sel = Array.from($$('input[data-ai]:checked', m.el)).map(c => c.dataset.ai), op = ($('input[name=al-o]:checked', m.el) || {}).value;
+          if (!sel.length) { toast('Pilih minimal satu karyawan.', 'err'); return false; }
+          const tgl = cur.tanggal, note = val('al-n', m.el);
+          sel.forEach(id => { const tr = el.querySelector('tr[data-e="' + id + '"]'); if (tr) tr.style.opacity = '.45'; });
+          api('att.tindak', { tanggal: tgl, ids: sel, opsi: op, catatan: note }).then(r2 => { toast(r2.ditandai + ' karyawan: ' + r2.label + '.', 'ok'); safe(); }, e => { toast(e.message, 'err'); safe(); });
+          return true; } }] });
+    };
+    on(el, 'click', '[data-bareview]', b => busy(b, () => baReviewDlg(b.dataset.bareview, safe)));
+    on(el, 'click', '[data-alpa]', b => alpaDlg([b.dataset.alpa]).catch(e => toast(e.message, 'err')));
+    on(el, 'click', '#a-alpa-all', b => busy(b, () => alpaDlg(null)));
+    on(el, 'click', '[data-unalpa]', async b => { if (await confirmDlg('Batalkan keputusan HR?', 'Hari ini kembali menjadi "Belum Konfirmasi" sampai HR memutuskan lagi.', 'Batalkan')) busy(b, async () => { try { await api('att.tindak.undo', { karyawan_id: b.dataset.unalpa, tanggal: cur.tanggal }); toast('Keputusan dibatalkan.', 'ok'); safe(); } catch (e) { toast(e.message, 'err'); } }); });
   }
 };
 function Util_addDays(s, n) { const d = dp(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -241,16 +271,20 @@ VIEWS.rec = {
 VIEWS.ktr = {
   shell: 'd',
   async render(el, p) {
-    const st = { filter: (p && p.filter) || 'semua', q: '', page: 1 }; let emps = [];
+    const st = { filter: (p && p.filter) || 'semua', q: '', page: 1 }; let emps = []; const KT = {};
     const lp = listPage(el, 'ktr.list', st, r => {
       const s = r.stats, c = r.counts;
       const rows = r.items.map(x => {
-        const act = x.status === 'Segera Habis' ? '<button class="btn primary sm" data-ext="' + x.id + '">Perpanjang</button> <button class="btn sm" data-perm="' + x.karyawan_id + '">Angkat Tetap</button>' : x.status === 'Evaluasi Probation' ? '<button class="btn teal sm" data-eval="' + x.id + '">Lulus Evaluasi</button> <button class="btn sm" data-fail="' + x.id + '">Tidak Lulus</button>' : '<button class="btn sm" data-info="' + esc(x.nama + ' · ' + x.jenis + ' · ' + (x.catatan || 'tanpa catatan')) + '">Detail Kontrak</button>' + (x.ke && x.id ? ' <button class="btn primary sm" data-ext="' + x.id + '">Perpanjang</button>' : '');
-        const hist = x.ke ? ' <button class="btn sm" data-hist="' + x.karyawan_id + '">Riwayat</button>' : '';
-        return '<tr><td>' + personCell(x) + '</td><td><span class="mono">' + esc(x.ke ? 'PKWT ke-' + x.ke : x.jenis) + '</span>' + (x.total ? '<div style="font-size:11px;color:var(--muted)">Total ' + esc(x.total) + '</div>' : '') + (x.batas ? '<div>' + chipS(x.batas) + '</div>' : '') + '</td><td>' + esc(fmtDate(x.mulai)) + '</td><td>' + (x.berakhir ? esc(fmtDate(x.berakhir)) + '<div style="font-size:11px;color:' + (x.sisa <= 30 ? 'var(--amber)' : 'var(--muted)') + '">' + (x.sisa < 0 ? 'lewat ' + (-x.sisa) + ' hari' : x.sisa + ' hari lagi') + '</div>' : 'Tidak terbatas') + '</td><td>' + chipS(x.status) + '</td><td class="r">' + act + (x.status === 'Evaluasi Probation' ? '' : hist) + '</td></tr>';
+        if (x.id) KT[x.id] = x;
+        let act = '';
+        if (x.status === 'Segera Habis') act = icoBtn('refresh', 'data-ext="' + x.id + '"', 'Perpanjang kontrak', 'primary') + icoBtn('badge', 'data-perm="' + x.karyawan_id + '"', 'Angkat jadi karyawan tetap');
+        else if (x.status === 'Evaluasi Probation') act = icoBtn('check', 'data-eval="' + x.id + '"', 'Lulus evaluasi', 'teal') + icoBtn('x', 'data-fail="' + x.id + '"', 'Tidak lulus');
+        else if (x.ke && x.id) act = icoBtn('refresh', 'data-ext="' + x.id + '"', 'Perpanjang kontrak', 'primary');
+        act += (x.id ? icoBtn('edit', 'data-kedit="' + x.id + '"', 'Edit kontrak') : '') + icoBtn('history', 'data-hist="' + x.karyawan_id + '"', 'Riwayat kontrak');
+        return '<tr data-rowhist="' + x.karyawan_id + '" style="cursor:pointer" title="Klik untuk melihat riwayat kontrak"><td>' + personCell(x) + '</td><td><span class="mono">' + esc(x.ke ? 'PKWT ke-' + x.ke : x.jenis) + '</span>' + (x.total ? '<div style="font-size:11px;color:var(--muted)">Total ' + esc(x.total) + '</div>' : '') + (x.batas ? '<div>' + chipS(x.batas) + '</div>' : '') + '</td><td>' + esc(fmtDate(x.mulai)) + '</td><td>' + (x.berakhir ? esc(fmtDate(x.berakhir)) + '<div style="font-size:11px;color:' + (x.sisa <= 30 ? 'var(--amber)' : 'var(--muted)') + '">' + (x.sisa < 0 ? 'lewat ' + (-x.sisa) + ' hari' : x.sisa + ' hari lagi') + '</div>' : 'Tidak terbatas') + '</td><td>' + chipS(x.status) + '</td><td class="r" style="white-space:nowrap">' + act + '</td></tr>';
       }).join('');
       return dHead('Monitoring Kontrak Karyawan', 'Pantau masa berlaku PKWT, evaluasi probation, dan pengingat perpanjangan dari <span class="mono">Next One Database</span>',
-        '<button class="btn sm" id="k-xls">' + ic('sheet') + 'Ekspor Excel</button><button class="btn primary sm" id="k-new">' + ic('plus') + 'Catat Kontrak Baru</button>') +
+        icoBtn('sheet', 'id="k-xls"', 'Ekspor Excel') + icoBtn('plus', 'id="k-new"', 'Catat Kontrak Baru', 'primary')) +
         '<div class="grid4" style="margin-bottom:16px">' + dStat('Karyawan Kontrak (PKWT)', s.pkwt, 'Dari ' + s.total + ' karyawan aktif') + dStat('Habis ≤ 30 Hari', s.habis, 'Berakhir dalam 30 hari', '<span class="chip amber">Segera Tinjau</span>', 'a') + dStat('Masa Percobaan', s.probation, 'Penilaian berjalan', '<span class="chip red">Evaluasi</span>') + dStat('Karyawan Tetap (PKWTT)', s.tetap, 'Tidak terbatas waktu') + '</div>' +
         '<div class="toolbar">' + filterChips([['semua', 'Semua', c.semua], ['habis', 'Habis ≤ 30 Hari', c.habis], ['probation', 'Probation', c.probation], ['aktif', 'Aktif', c.aktif], ['batas', 'Batas 5 Th', c.batas]], st.filter) + searchBox(st.q, 'Cari nama, NIK, atau divisi...') + '</div>' +
         tblWrap([['Karyawan'], ['Jenis / Total PKWT'], ['Mulai'], ['Berakhir'], ['Status'], ['Aksi', 'r']], rows || emptyRow(6), pagerHtml(r.page, r.pageSize, r.total, 'kontrak'));
@@ -261,15 +295,26 @@ VIEWS.ktr = {
     on(el, 'click', '[data-perm]', async b => { if (await confirmDlg('Angkat menjadi karyawan tetap?', 'Status kerja berubah menjadi Tetap (PKWTT) dan tercatat di log audit.', 'Angkat Tetap')) act(b, 'ktr.permanent', { karyawan_id: b.dataset.perm }, 'Karyawan diangkat tetap.'); });
     on(el, 'click', '[data-eval]', async b => { if (await confirmDlg('Luluskan probation?', 'Karyawan otomatis diangkat menjadi karyawan tetap.', 'Luluskan')) act(b, 'ktr.evaluate', { id: b.dataset.eval, hasil: 'lulus' }, 'Probation lulus, karyawan diangkat tetap.'); });
     on(el, 'click', '[data-fail]', async b => { if (await confirmDlg('Tandai tidak lulus?', 'Kontrak probation ditandai Tidak Lulus. Penonaktifan karyawan dilakukan terpisah di Data Karyawan.', 'Tidak Lulus', true)) act(b, 'ktr.evaluate', { id: b.dataset.fail, hasil: 'gagal' }, 'Probation ditandai tidak lulus.'); });
-    on(el, 'click', '[data-hist]', b => busy(b, async () => {
-      const h = await api('ktr.history', { karyawan_id: b.dataset.hist });
+    const openEdit = k => {
+      const pk = k.jenis === 'PKWTT', opts = ['PKWT-1', 'PKWT-2', 'PKWT-3', 'PKWT-4', 'PKWT-5', 'PKWT-6', 'Probation', 'Magang'];
+      if (!pk && opts.indexOf(k.jenis) < 0) opts.unshift(k.jenis);
+      modal({ title: 'Edit kontrak', sub: 'Mengubah catatan kontrak ini saja. Perpindahan ke/dari PKWTT lewat tombol Angkat Tetap.',
+        body: '<div class="fgrid">' + fldHtml('e-j', 'Jenis', pk ? inp('e-j', 'PKWTT', 'text', 'disabled') : sel('e-j', opts.map(x => [x, x]), k.jenis)) + fldHtml('e-m', 'Mulai', inp('e-m', k.mulai || '', 'date')) + (pk ? '' : fldHtml('e-b', 'Berakhir', inp('e-b', k.berakhir || '', 'date'))) + '</div>' + fldHtml('e-n', 'Catatan', inp('e-n', k.catatan || '', 'text', 'maxlength="200"')),
+        actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async m => { try { const pl = { id: k.id, jenis: pk ? 'PKWTT' : val('e-j', m.el), mulai: val('e-m', m.el), berakhir: pk ? '' : val('e-b', m.el), catatan: val('e-n', m.el) }; const r = await api('ktr.edit', pl); if (r.perluKonfirmasi) { if (!await confirmDlg('Melewati batas 5 tahun', r.pesan, 'Tetap Simpan', true)) return false; await api('ktr.edit', Object.assign({ konfirmasi: true }, pl)); } toast('Kontrak diperbarui.', 'ok'); lp.safe(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
+    };
+    const openHist = async empId => {
+      const h = await api('ktr.history', { karyawan_id: empId });
       const warn = h.batas ? '<div class="chip ' + (h.lebih ? 'red' : 'amber') + '" style="margin-top:6px">' + esc(h.batas) + (h.lebih ? ' · lebih ' + esc(h.lebih) : '') + '</div>' : '';
-      const rows = h.items.map(k => '<tr><td class="mono">' + esc(k.jenis) + '</td><td>' + esc(fmtDate(k.mulai)) + '</td><td>' + (k.berakhir ? esc(fmtDate(k.berakhir)) : '—') + '</td><td>' + esc(k.durasi) + '</td><td>' + chipS(k.status) + '</td></tr>').join('');
-      modal({ title: 'Riwayat kontrak · ' + h.nama, sub: 'NIK ' + h.nik + ' · masuk ' + fmtDate(h.tgl_masuk), wide: true,
+      const rows = h.items.map(k => '<tr><td class="mono">' + esc(k.jenis) + '</td><td>' + esc(fmtDate(k.mulai)) + '</td><td>' + (k.berakhir ? esc(fmtDate(k.berakhir)) : '—') + '</td><td>' + esc(k.durasi) + '</td><td>' + chipS(k.status) + '</td><td class="r">' + icoBtn('edit', 'data-kedit2="' + k.id + '"', 'Edit kontrak') + '</td></tr>').join('');
+      const hm = modal({ title: 'Riwayat kontrak · ' + h.nama, sub: 'NIK ' + h.nik + ' · masuk ' + fmtDate(h.tgl_masuk), wide: true,
         body: '<div class="card" style="padding:14px;margin-bottom:12px"><div class="row between"><b>Total masa PKWT: ' + esc(h.total) + '</b><span class="muted" style="font-size:12px">Batas 5 tahun · sisa ' + Math.round(h.sisaHari / 30.4375) + ' bulan</span></div><div class="prog" style="margin-top:8px"><i style="width:' + h.persen + '%;' + (h.lebih ? 'background:var(--red)' : h.batas ? 'background:var(--amber)' : '') + '"></i></div>' + warn + '<div class="muted" style="font-size:12px;margin-top:8px">Perpanjangan PKWT tetap dapat dilakukan; sistem hanya memberi peringatan dan meminta konfirmasi bila total melewati 5 tahun.</div></div>' +
-          '<div class="tbl-wrap"><table class="t"><thead><tr><th>Jenis</th><th>Mulai</th><th>Berakhir</th><th>Durasi</th><th>Status</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5" class="muted">Belum ada catatan kontrak.</td></tr>') + '</tbody></table></div>',
+          '<div class="tbl-wrap"><table class="t"><thead><tr><th>Jenis</th><th>Mulai</th><th>Berakhir</th><th>Durasi</th><th>Status</th><th class="r">Aksi</th></tr></thead><tbody>' + (rows || '<tr><td colspan="6" class="muted">Belum ada catatan kontrak.</td></tr>') + '</tbody></table></div>',
         actions: [{ label: 'Tutup', onClick: () => true }] });
-    }));
+      on(hm.el, 'click', '[data-kedit2]', b => { const k = h.items.find(i => i.id === b.dataset.kedit2); if (k) { hm.close(); openEdit(k); } });
+    };
+    on(el, 'click', '[data-hist]', b => busy(b, () => openHist(b.dataset.hist)));
+    on(el, 'click', '[data-rowhist]', (tr, ev) => { if (ev.target.closest('button')) return; openHist(tr.dataset.rowhist).catch(e => toast(e.message, 'err')); });
+    on(el, 'click', '[data-kedit]', b => { const x = KT[b.dataset.kedit]; if (x) openEdit({ id: x.id, jenis: x.jenis, mulai: x.mulai, berakhir: x.berakhir, catatan: x.catatan }); });
     on(el, 'click', '[data-info]', b => modal({ title: 'Detail kontrak', body: '<div style="font-size:13.5px">' + esc(b.dataset.info) + '</div>', actions: [{ label: 'Tutup', onClick: () => true }] }));
     on(el, 'click', '#k-xls', async b => { const r = await api('ktr.list', { pageSize: 500 }); exportCsv('Monitoring_Kontrak', ['NIK', 'Nama', 'Jabatan', 'Jenis', 'Mulai', 'Berakhir', 'Sisa Hari', 'Status'], r.all.map(x => [x.nik, x.nama, x.jabatan, x.jenis, x.mulai, x.berakhir, x.sisa == null ? '' : x.sisa, x.status])); });
     on(el, 'click', '#k-new', async b => {
@@ -280,3 +325,26 @@ VIEWS.ktr = {
     });
   }
 };
+/* ============================ PERUBAHAN PROFIL (HR) ============================ */
+VIEWS.profilEdit = {
+  shell: 'd',
+  async render(el) {
+    const draw = async () => {
+      const r = await apiRetry('profile.edit.list');
+      S.profPending = r.menunggu.length; const nav = $('#nav'); if (nav) { nav.innerHTML = navItems().map(navBtn).join(''); updateNav(); }
+      const diff = x => x.items.map(i => '<div class="kv" style="gap:10px"><span>' + esc(i.label) + '</span><span><s class="muted">' + esc(i.lama === '' ? '(kosong)' : i.lama) + '</s> &rarr; <b>' + esc(i.baru === '' ? '(dikosongkan)' : i.baru) + '</b></span></div>').join('');
+      const card = x => '<div class="card" data-id="' + x.id + '"><div class="row between" style="align-items:flex-start"><div class="row"><div class="avatar sm">' + esc(x.initials) + '</div><div><b>' + esc(x.nama) + '</b><div class="muted mono" style="font-size:11.5px">' + esc(x.nik) + ' · ' + esc(x.jabatan) + '</div></div></div><span class="muted" style="font-size:12px">' + esc(fmtDate(x.dibuat_at.slice(0, 10))) + '</span></div><div style="margin:10px 0">' + diff(x) + '</div>' +
+        '<input class="in" data-note placeholder="Catatan (wajib bila menolak)" maxlength="300" style="margin-bottom:10px"><div class="row" style="gap:8px;justify-content:flex-end"><button class="btn danger sm" data-act="tolak">' + ic('x', 'sm') + 'Tolak</button><button class="btn teal sm" data-act="setuju">' + ic('check', 'sm') + 'Setujui &amp; Terapkan</button></div></div>';
+      el.innerHTML = dHead('Perubahan Data Profil', 'Karyawan mengubah data sendiri; perubahan baru berlaku setelah disetujui HR') +
+        (r.menunggu.length ? '<div class="grid2" style="align-items:start">' + r.menunggu.map(card).join('') + '</div>' : '<div class="card empty">' + ic('checkc', 'lg') + '<div style="margin-top:8px">Tidak ada perubahan yang menunggu.</div></div>') +
+        (r.riwayat.length ? '<div class="sect">Riwayat terakhir</div><div class="card">' + r.riwayat.map(x => '<div class="hist"><div class="grow"><b style="font-size:13px">' + esc(x.nama) + '</b><div class="muted" style="font-size:12px">' + x.items.map(i => esc(i.label)).join(', ') + (x.komentar ? ' · ' + esc(x.komentar) : '') + '</div></div><span class="chip ' + (x.status === 'Disetujui' ? 'mint' : 'red') + '">' + esc(x.status) + '</span></div>').join('') + '</div>' : '');
+    };
+    el.innerHTML = loadingHtml(4); await draw().catch(e => { if (e.code !== 'LOGIN') toast(limitErr(e), 'err'); });
+    on(el, 'click', '[data-act]', b => {
+      const c = b.closest('[data-id]'), tolak = b.dataset.act === 'tolak', n = $('[data-note]', c), note = n.value.trim();
+      if (tolak && note.length < 3) { n.classList.add('err'); n.focus(); toast('Catatan wajib diisi saat menolak.', 'err'); return; }
+      optimistic('profile.edit.decide', { id: c.dataset.id, aksi: b.dataset.act, catatan: note }, { node: c, ok: r => { toast('Perubahan ' + r.status.toLowerCase() + '.', 'ok'); }, after: () => draw().catch(() => {}) });
+    });
+  }
+};
+

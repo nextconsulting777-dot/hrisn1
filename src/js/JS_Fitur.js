@@ -1,4 +1,3 @@
-
 /* =====================================================================
  * JS_Fitur — Piutang Karyawan, Jenis Cuti, Tarif Lembur, Izin Terlambat & Pulang Cepat, Face Recognition (admin).
  * ===================================================================== */
@@ -647,3 +646,113 @@ VIEWS.instruksi = {
     el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.r) send(e.target.dataset.r); });
   }
 };
+
+/* =================== PENGINGAT ABSEN =================== */
+const dAdd = (s, n) => { const x = new Date(s + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+
+/* =================== BERITA ACARA KEHADIRAN (fitur mengikuti lisensi) =================== */
+const BA_CHIP = { 'Menunggu Atasan': 'amber', 'Ditandatangani Atasan': 'blue', 'Menunggu HRD': 'amber', 'Disetujui HRD': 'mint', 'Ditolak Atasan': 'red', 'Ditolak HRD': 'red', 'Dibatalkan': '' };
+const baChip = s => '<span class="chip ' + (BA_CHIP[s] || '') + '">' + esc(s) + '</span>';
+const baNote = x => x.ba ? '<div class="muted" style="font-size:11px;margin-top:3px">' + (x.ba.status === 'Menunggu Atasan' ? 'BA menunggu TTD atasan' : 'BA sudah ditandatangani atasan') + '</div>' : '';
+function baDetailHtml(b) {
+  const r = (l, v) => '<div class="al-row"><span class="muted">' + l + '</span><span style="text-align:right">' + v + '</span></div>';
+  return r('Karyawan', '<b>' + esc(b.nama) + '</b> · ' + esc(b.nik) + (b.jabatan ? ' · ' + esc(b.jabatan) : '')) + r('Tanggal kerja', esc(fmtDateLong(b.tanggal))) + r('Jam masuk / pulang', esc(b.jam_masuk) + ' / ' + esc(b.jam_pulang || '-')) + r('Lokasi kerja', esc(b.lokasi)) + r('Penyebab tidak absen', esc(b.alasan)) +
+    '<div class="al-row" style="display:block"><div class="muted" style="margin-bottom:3px">Uraian</div>' + esc(b.uraian) + '</div>' + r('Dibuat oleh', esc(b.dibuat_oleh) + ' · ' + esc(b.dibuat_at)) + r('Atasan', esc(b.atasan || '-')) + r('Status', baChip(b.status)) +
+    (b.catatan_atasan ? r('Catatan atasan', esc(b.catatan_atasan)) : '') + (b.catatan_hrd ? r('Catatan HRD', esc(b.catatan_hrd)) : '');
+}
+const baPdfBtn = id => ({ label: 'Unduh PDF', onClick: async () => { try { const r = await api('ba.pdf', { id }); download(r.name, r.mime, r.data); } catch (e) { toast(e.message, 'err'); } return false; } });
+const baTtdImg = b => b.ttd ? '<div class="al-row" style="display:block"><div class="muted" style="margin-bottom:4px">Tanda tangan atasan (' + esc(b.atasan) + ', ' + esc(b.ttd_at) + ')</div><img alt="Tanda tangan atasan" src="' + esc(b.ttd) + '" style="height:70px;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>' : '';
+
+async function baDetailDlg(id) {
+  const b = await api('ba.get', { id });
+  modal({ title: 'Berita acara', sub: b.nomor, wide: true, body: baDetailHtml(b) + baTtdImg(b), actions: [baPdfBtn(id), { label: 'Tutup', cls: 'primary', onClick: () => true }] });
+}
+/** Peninjauan oleh HRD (dari Monitoring Absensi): terima = dicatat Hadir, tolak = tetap menunggu keputusan alpa. */
+async function baReviewDlg(id, done) {
+  const b = await api('ba.get', { id }), can = b.status === 'Ditandatangani Atasan' || b.status === 'Menunggu HRD';
+  const note = b.status === 'Menunggu Atasan' ? '<div class="al-sub" style="margin:8px 0">Berita acara ini belum ditandatangani atasan, sehingga belum dapat diputuskan.</div>' : (b.status === 'Menunggu HRD' ? '<div class="al-sub" style="margin:8px 0">Karyawan tidak memiliki atasan langsung. Putusan sepenuhnya di tangan HRD.</div>' : '');
+  modal({ title: 'Tinjau berita acara', sub: b.nomor, wide: true,
+    body: baDetailHtml(b) + baTtdImg(b) + note + (can ? fldHtml('br-c', 'Catatan HRD (wajib bila menolak)', inp('br-c', '', 'text', 'maxlength="200"')) + '<div class="al-sub" style="margin-top:6px">Bila diterima, kehadiran dicatat sesuai jam pada berita acara dan menggantikan status alpa/belum konfirmasi pada tanggal tersebut.</div>' : ''),
+    actions: can ? [baPdfBtn(id), { label: 'Tolak', cls: 'danger', onClick: async m => { const c = val('br-c', m.el); if (c.length < 5) { toast('Isi alasan penolakan pada kolom catatan.', 'err'); return false; } try { await api('ba.decide', { id, keputusan: 'tolak', catatan: c }); toast('Berita acara ditolak.', 'ok'); if (done) done(); return true; } catch (e) { toast(e.message, 'err'); return false; } } },
+      { label: 'Terima & Catat Hadir', cls: 'primary', onClick: async m => { try { const r = await api('ba.decide', { id, keputusan: 'terima', catatan: val('br-c', m.el) }); toast('Kehadiran dicatat (' + r.absen + ').', 'ok'); if (done) done(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }]
+      : [baPdfBtn(id), { label: 'Tutup', cls: 'primary', onClick: () => true }] });
+}
+/** Atasan memverifikasi dan menandatangani (atau menolak). */
+async function baSignDlg(id, done) {
+  const b = await api('ba.get', { id });
+  let pad = null;
+  const m = modal({ title: 'Verifikasi berita acara', sub: b.nomor, wide: true,
+    body: baDetailHtml(b) + '<label class="check" style="margin:12px 0 8px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="bs-ok" style="margin-top:3px"><span>Saya menyatakan bahwa ' + esc(b.nama) + ' benar hadir bekerja pada tanggal tersebut sesuai keterangan di atas.</span></label>' +
+      '<label class="f">Tanda tangan *</label><div style="border:1.5px dashed var(--line);border-radius:12px;background:#fff;touch-action:none"><canvas id="ttd-cv" style="width:100%;height:auto;aspect-ratio:' + TTD_W + '/' + TTD_H + ';display:block;cursor:crosshair"></canvas></div><div class="row" style="margin-top:8px"><button class="btn sm" type="button" id="bs-clr">Hapus Tanda Tangan</button></div>' +
+      fldHtml('bs-c', 'Catatan (wajib bila menolak)', inp('bs-c', '', 'text', 'maxlength="200"')),
+    actions: [{ label: 'Batal', onClick: () => true },
+      { label: 'Tolak', cls: 'danger', onClick: async mm => { const c = val('bs-c', mm.el); if (c.length < 5) { toast('Isi alasan penolakan pada kolom catatan.', 'err'); return false; } try { await api('ba.sign', { id, keputusan: 'tolak', catatan: c }); toast('Berita acara ditolak.', 'ok'); if (done) done(); return true; } catch (e) { toast(e.message, 'err'); return false; } } },
+      { label: 'Tanda Tangani', cls: 'primary', onClick: async mm => {
+        if (!$('#bs-ok', mm.el).checked) { toast('Centang pernyataan terlebih dahulu.', 'err'); return false; }
+        const g = pad.value(); if (!g) { toast('Bubuhkan tanda tangan pada kotak.', 'err'); return false; }
+        try { await api('ba.sign', { id, keputusan: 'setuju', ttd: g, catatan: val('bs-c', mm.el) }); toast('Berita acara ditandatangani dan diteruskan ke HRD.', 'ok'); if (done) done(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
+  pad = ttdPad(m.el); $('#bs-clr', m.el).onclick = () => pad.clear();
+}
+function baCreateDlg(d, done) {
+  const o = d.opsi, multi = d.isAtasan || d.isAdmin;
+  if (!multi && !d.tanggalOpsi.length) return toast('Tidak ada tanggal yang perlu dibuatkan berita acara. Berita acara hanya untuk hari kerja tanpa data absen dalam ' + o.maxHari + ' hari terakhir.', 'err');
+  const tgl = multi ? inp('ba-t', d.tanggalOpsi[0] || dAdd(o.hariIni, -1), 'date', 'min="' + dAdd(o.hariIni, -o.maxHari) + '" max="' + o.hariIni + '"') : sel('ba-t', d.tanggalOpsi.map(t => [t, fmtDateLong(t)]), d.tanggalOpsi[0]);
+  modal({ title: 'Buat berita acara kehadiran', sub: 'Untuk hari kerja yang Anda masuk tetapi tidak/lupa absen. Atasan akan memverifikasi dan menandatangani.', wide: true,
+    body: (multi ? fldHtml('ba-k', 'Untuk karyawan', sel('ba-k', [['', 'Diri saya sendiri']].concat(d.karyawanOpsi.map(k => [k.id, k.nama + ' (' + k.nik + ')'])), '')) : '') +
+      '<div class="fgrid">' + fldHtml('ba-t', 'Tanggal kerja', tgl) + fldHtml('ba-l', 'Lokasi kerja', sel('ba-l', o.lokasi.map(x => [x, x]), o.lokasi[0])) + fldHtml('ba-jm', 'Jam masuk', inp('ba-jm', o.jamMasuk, 'time')) + fldHtml('ba-jp', 'Jam pulang', inp('ba-jp', o.jamPulang, 'time')) + '</div>' +
+      fldHtml('ba-a', 'Penyebab tidak absen', sel('ba-a', o.alasan.map(x => [x, x]), o.alasan[0])) +
+      '<label class="f">Uraian kejadian *</label><textarea class="in" id="ba-u" rows="3" maxlength="500" placeholder="Jelaskan kronologinya, misalnya: lupa absen karena langsung rapat pagi di ruang meeting."></textarea>',
+    actions: [{ label: 'Batal', onClick: () => true }, { label: 'Kirim ke Atasan', cls: 'primary', onClick: async m => {
+      try {
+        const r = await api('ba.create', { karyawan_id: multi ? val('ba-k', m.el) : '', tanggal: val('ba-t', m.el), jam_masuk: val('ba-jm', m.el), jam_pulang: val('ba-jp', m.el), lokasi: val('ba-l', m.el), alasan: val('ba-a', m.el), uraian: $('#ba-u', m.el).value });
+        toast(r.status === 'Menunggu Atasan' ? 'Berita acara dikirim ke atasan untuk ditandatangani.' : 'Berita acara dikirim ke HRD (tanpa atasan langsung).', 'ok'); if (done) done(); return true;
+      } catch (e) { toast(e.message, 'err'); return false; } } }] });
+}
+async function baRender(el, p, mode) {
+  let d = await apiRetry('ba.mine');
+  const tabs = [['saya', 'Saya']].concat(d.isAtasan ? [['tim', 'Tim' + (d.perluTtd ? ' (' + d.perluTtd + ')' : '')]] : []).concat(d.isAdmin ? [['semua', 'Semua']] : []);
+  let tab = (p && p.tab) || (d.perluTtd ? 'tim' : 'saya'); if (!tabs.some(t => t[0] === tab)) tab = 'saya';
+  const item = (b, who) => '<div class="ba-it"><div class="ba-top"><div><b>' + esc(b.nomor) + '</b> ' + baChip(b.status) + '</div><div style="white-space:nowrap">' +
+    icoBtn('eye', 'data-bdet="' + b.id + '"', 'Lihat detail') + icoBtn('file', 'data-bpdf="' + b.id + '"', 'Unduh PDF') + (b.bisaTtd ? icoBtn('edit', 'data-bsign="' + b.id + '"', 'Verifikasi dan tanda tangani', 'primary') : '') + (b.bisaBatal ? icoBtn('x', 'data-bcancel="' + b.id + '"', 'Batalkan') : '') + '</div></div>' +
+    '<div class="ba-mid">' + (who ? '<b>' + esc(b.nama) + '</b> · ' : '') + esc(fmtDateLong(b.tanggal)) + ' · ' + esc(b.jam_masuk) + (b.jam_pulang ? ' – ' + esc(b.jam_pulang) : '') + '</div><div class="al-sub">' + esc(b.alasan) + ' · ' + esc(b.lokasi) + (b.status === 'Menunggu Atasan' && b.atasan ? ' · menunggu ' + esc(b.atasan) : '') + '</div></div>';
+  const draw = () => {
+    const list = tab === 'saya' ? d.saya : tab === 'tim' ? d.tim : d.semua, who = tab !== 'saya';
+    const body = '<div class="seg" id="ba-tabs">' + tabs.map(t => '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div><div style="margin-top:12px">' + (list.map(b => item(b, who)).join('') || '<div class="muted" style="padding:14px 4px;font-size:13px">Belum ada berita acara.</div>') + '</div>';
+    if (mode === 'd') el.innerHTML = dHead('Berita Acara Kehadiran', 'Bukti kehadiran bila karyawan lupa atau tidak bisa absen. Diverifikasi atasan (TTD), lalu diputuskan HRD di Monitoring Absensi.', icoBtn('plus', 'id="ba-new"', 'Buat berita acara', 'primary')) + '<div class="card" style="padding:16px 18px">' + body + '</div>';
+    else { el.innerHTML = mHeader('Berita Acara', 'Bukti kehadiran bila lupa absen', { back: true }) + '<div class="m-body"><button class="btn primary block" id="ba-new" style="margin-bottom:12px">' + ic('plus', 'sm') + 'Buat Berita Acara</button>' + body + '</div>'; bindBack(el, 'home'); }
+  };
+  const reload = async () => { d = await api('ba.mine'); draw(); };
+  draw();
+  on(el, 'click', '[data-tab]', b => { tab = b.dataset.tab; draw(); });
+  on(el, 'click', '#ba-new', () => baCreateDlg(d, reload));
+  on(el, 'click', '[data-bdet]', b => busy(b, () => baDetailDlg(b.dataset.bdet)));
+  on(el, 'click', '[data-bpdf]', b => busy(b, async () => { try { const r = await api('ba.pdf', { id: b.dataset.bpdf }); download(r.name, r.mime, r.data); } catch (e) { toast(e.message, 'err'); } }));
+  on(el, 'click', '[data-bsign]', b => busy(b, () => baSignDlg(b.dataset.bsign, reload)));
+  on(el, 'click', '[data-bcancel]', async b => { if (await confirmDlg('Batalkan berita acara?', 'Berita acara ini tidak akan diproses lebih lanjut.', 'Batalkan')) busy(b, async () => { try { await api('ba.cancel', { id: b.dataset.bcancel }); toast('Berita acara dibatalkan.', 'ok'); reload(); } catch (e) { toast(e.message, 'err'); } }); });
+}
+VIEWS.ba = { shell: 'm', async render(el, p) { await baRender(el, p, 'm'); } };
+VIEWS.baAdm = { shell: 'd', async render(el, p) { await baRender(el, p, 'd'); } };
+
+
+/* ---------- pengingat absen (hanya bila hari ini jadwal masuk dan belum absen) ---------- */
+const REM = { timer: null, el: null, hideUntil: 0 };
+function remHide() { if (REM.el) { REM.el.remove(); REM.el = null; } }
+async function remCheck() {
+  const u = S.boot && S.boot.user;
+  if (!S.token || !u || u.isVendor) return remHide();
+  if (Date.now() < REM.hideUntil || S.view === 'absen') return remHide();
+  let t; try { t = await api('att.today'); } catch (e) { return; }
+  const hm = s => { const a = String(s || '').split(':'); return (+a[0]) * 60 + (+a[1] || 0); };
+  const now = hm(t.jam), jm = hm(t.jamMasuk), jp = hm(t.jamPulang || '17:00');
+  if (!(t.state === 'belum' && !t.libur && !t.akhirPekan && now >= jm - 15 && now < jp)) return remHide();
+  const text = now < jm ? 'Jadwal masuk hari ini pukul ' + t.jamMasuk + '. Jangan lupa absen masuk.' : 'Anda belum absen masuk hari ini (jadwal masuk ' + t.jamMasuk + '). Segera absen.';
+  if (!REM.el) { REM.el = document.createElement('div'); REM.el.className = 'rem-bar'; document.body.appendChild(REM.el); on(REM.el, 'click', '[data-rgo]', () => { remHide(); go('absen'); }); on(REM.el, 'click', '[data-rx]', () => { REM.hideUntil = Date.now() + 30 * 60 * 1000; remHide(); }); }
+  REM.el.innerHTML = '<span>' + esc(text) + '</span><span class="rem-act"><button class="btn primary sm" data-rgo>Absen Sekarang</button><button class="btn sm" data-rx>Tutup</button></span>';
+}
+function remLoop() { remCheck().finally(() => { REM.timer = setTimeout(remLoop, REM.el ? 90000 : 300000); }); }
+function remInit() {
+  if (REM.timer) return;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) remCheck(); });
+  REM.timer = setTimeout(remLoop, 5000);
+}
+

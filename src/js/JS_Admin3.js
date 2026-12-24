@@ -1,4 +1,3 @@
-
 /* =====================================================================
  * JS_Admin3 — layar HR lanjutan (bagian 2):
  * KPI, surat peringatan, laporan & rekap absensi, pusat unduh, jadwal, pengumuman,
@@ -364,7 +363,7 @@ function xMove(arr, from, to) { const a = arr.slice(), i = a.indexOf(from), j = 
 VIEWS.src = {
   shell: 'd',
   async render(el) {
-    let st = await apiRetry('src.get'), def = st.def, cfg = st.cfg, edit = !cfg, f = null, map = {}, opt = { update: true, deactivate: false, auto: true, push: true }, prev = null, draft = '', xs = [], xrem = [], hist = [], newc = [], pick = null, saveDef = false, drag = null, lay = {}, fl = null, hid = [], lbl = {};
+    let st = await apiRetry('src.get'), def = st.def, cfg = st.cfg, edit = !cfg, f = null, map = {}, opt = { update: true, deactivate: false, auto: true, push: true, hitung: true, hapus: true }, prev = null, draft = '', xs = [], xrem = [], hist = [], newc = [], pick = null, saveDef = false, drag = null, lay = {}, fl = null, hid = [], lbl = {};
     const snap = () => { hist.push([xs.slice(), xrem.slice(), Object.assign({}, map), newc.slice(), JSON.parse(JSON.stringify(lay)), JSON.parse(JSON.stringify(fl || {})), hid.slice(), Object.assign({}, lbl)]); if (hist.length > 50) hist.shift(); };
     const xcols = () => heads().filter(h => !Object.keys(map).some(k => map[k] === h));
     const ZG = ['Data Pribadi', 'Alamat', 'Kontak Darurat', 'Pendidikan'];
@@ -401,7 +400,9 @@ VIEWS.src = {
     const autoMap = useDef => { const hs = heads(), n = hs.map(normH); map = {}; newc = []; lay = {}; hid = useDef !== false && def && def.hidden ? def.hidden.slice() : []; lbl = useDef !== false && def && def.labels ? Object.assign({}, def.labels) : {}; const d = useDef !== false && def && def.map ? def.map : {}; SRC_TARGET.forEach(t => { if (hid.indexOf(t[0]) >= 0) return; const dh = d[t[0]], di = dh ? n.indexOf(normH(dh)) : -1; if (di >= 0 && Object.keys(map).every(k => map[k] !== hs[di])) { map[t[0]] = hs[di]; return; } let i = -1; const free = ix => Object.keys(map).every(k => map[k] !== hs[ix]), kt = ix => /^\d{16}$/.test(String(exOf(hs[ix]) || '').replace(/\D/g, '')) && /^\d{16}$/.test(String(exOf(hs[ix]) || '').trim()); for (const al of t[2]) { const ix = n.findIndex((h, q) => h === al && free(q) && !(t[0] === 'nik' && kt(q)) && !(t[0] === 'ktp' && false)); if (ix >= 0) { i = ix; break; } } if (t[0] === 'ktp' && i < 0) { const ix = n.findIndex((h, q) => h === 'nik' && free(q) && kt(q)); if (ix >= 0) i = ix; } if (i >= 0) map[t[0]] = hs[i]; }); fl = flFrom(useDef !== false && def && def.forder ? def.forder : null); const dl = useDef !== false && def && def.layout ? def.layout : {}; Object.keys(dl).forEach(g => { lay[g] = (dl[g] || []).filter(h => hs.indexOf(h) >= 0 && Object.keys(map).every(k => map[k] !== h)); }); autoLay(); };
     const lastHtml = () => st.last ? '<div class="muted" style="font-size:12.5px;margin-top:8px">Terakhir ditarik ' + esc(st.last.waktu) + ' oleh ' + esc(st.last.oleh) + ': ' + st.last.baru + ' baru, ' + st.last.diperbarui + ' diperbarui, ' + st.last.dinonaktifkan + ' dinonaktifkan' + (st.last.error ? ', ' + st.last.error + ' baris dilewati' : '') + '.</div>' : '';
     const optHtml = o => '<label class="check" style="margin-top:10px"><input type="checkbox" data-o="update"' + (o.update ? ' checked' : '') + '> Perbarui data karyawan yang sudah ada (nama, email, jabatan, departemen, dll.)</label>' +
-      '<label class="check" style="margin-top:8px"><input type="checkbox" data-o="push"' + (o.push ? ' checked' : '') + '> Tulis balik: karyawan yang ditambah/diubah di aplikasi otomatis ditulis ke Google Sheet ini (akun pemilik skrip perlu akses Edit; gaji tidak ditulis)</label>' +
+      '<label class="check" style="margin-top:8px"><input type="checkbox" data-o="push"' + (o.push ? ' checked' : '') + '> Tulis balik dua arah: karyawan yang ditambah/diubah di aplikasi ditulis ke Google Sheet ini. Hanya sel yang berubah yang ditulis, sel berumus tidak pernah ditimpa (akun pemilik skrip perlu akses Edit; gaji tidak ditulis)</label>' +
+      '<label class="check" style="margin-top:8px"><input type="checkbox" data-o="hitung"' + (o.hitung ? ' checked' : '') + '> Masa Kerja &amp; Umur dihitung sistem: kolom hitungan di Sheet diisi otomatis (sel berumus dilewati, dan nilainya tidak diimpor sebagai data)</label>' +
+      '<label class="check" style="margin-top:8px"><input type="checkbox" data-o="hapus"' + (o.hapus ? ' checked' : '') + '> Hapus baris di Sheet saat karyawan dihapus permanen di aplikasi</label>' +
       '<label class="check" style="margin-top:8px"><input type="checkbox" data-o="auto"' + (o.auto ? ' checked' : '') + '> Tarik otomatis setiap hari (pukul 05.00)</label>' +
       '<label class="check" style="margin-top:8px"><input type="checkbox" data-o="deactivate"' + (o.deactivate ? ' checked' : '') + '> Nonaktifkan karyawan yang tidak ada lagi di Sheet (HR Admin dan Super Admin tidak pernah dinonaktifkan)</label>';
     const prevHtml = () => !prev ? '' : '<div class="banner ' + (prev.errors.length ? 'amber' : 'mint') + '" style="margin-top:14px;align-items:flex-start">' + ic(prev.errors.length ? 'warn' : 'checkc') + '<div><b>' + prev.baru + ' karyawan baru, ' + prev.diperbarui + ' diperbarui, ' + prev.dinonaktifkan + ' dinonaktifkan, ' + prev.sama + ' tanpa perubahan.</b>' +
@@ -444,7 +445,7 @@ VIEWS.src = {
     });
     on(el, 'click', '#src-save', b => busy(b, async () => {
       if (opt.deactivate && !await confirmDlg('Nonaktifkan otomatis?', 'Karyawan yang tidak ada di Sheet akan dinonaktifkan setiap penarikan. Pastikan Sheet selalu lengkap.', 'Ya, aktifkan', true)) return;
-      cfg = await api('src.save', { url: f.url, tab: f.tab, map, update: opt.update, deactivate: opt.deactivate, auto: opt.auto, push: opt.push, extra: (syncX(), xs.slice()), dropped: xrem.slice(), newcols: newc.filter(h => usedH().indexOf(h) >= 0 || placedZ().indexOf(h) >= 0), layout: lay, forder: flGet(), hidden: hid.slice(), labels: lbl, jadikan_default: saveDef });
+      cfg = await api('src.save', { url: f.url, tab: f.tab, map, update: opt.update, deactivate: opt.deactivate, auto: opt.auto, push: opt.push, hitung: opt.hitung, hapus: opt.hapus, extra: (syncX(), xs.slice()), dropped: xrem.slice(), newcols: newc.filter(h => usedH().indexOf(h) >= 0 || placedZ().indexOf(h) >= 0), layout: lay, forder: flGet(), hidden: hid.slice(), labels: lbl, jadikan_default: saveDef });
       st = await api('src.get'); cfg = st.cfg; def = st.def; edit = false; prev = null; saveDef = false; toast(cfg.warn || ('Tautan tersimpan' + (cfg.baru ? ', ' + cfg.baru + ' kolom baru ditambahkan ke Sheet' : '') + '.'), cfg.warn ? 'err' : 'ok'); draw();
     }));
     on(el, 'click', '[data-xdel]', b => { snap(); const h = b.dataset.xdel; xs = xs.filter(x => x !== h); if (xrem.indexOf(h) < 0) xrem.push(h); draw(); });
@@ -472,7 +473,7 @@ VIEWS.src = {
     on(el, 'click', '#src-auto-map', () => { snap(); autoMap(true); xrem = []; xs = []; pick = null; draw(); toast('Dikembalikan ke susunan default.', 'ok'); });
     xKey(el, () => { const h = hist.pop(); if (!h) return false; xs = h[0]; xrem = h[1]; map = h[2]; newc = h[3]; lay = h[4] || {}; fl = h[5] || null; hid = (h[6] || []).slice(); lbl = Object.assign({}, h[7] || {}); draw(); return true; });
     on(el, 'click', '#src-cancel', () => { edit = false; f = null; draw(); });
-    on(el, 'click', '#src-edit, #src-cols', b => busy(b, async () => { edit = true; f = null; fl = null; lay = {}; hid = []; lbl = {}; map = Object.assign({}, cfg.map); xs = []; xrem = []; hist = []; opt = { update: !!cfg.update, deactivate: !!cfg.deactivate, auto: !!cfg.auto, push: !!cfg.push }; prev = null; draft = cfg.url; try { await load(cfg.tab); } catch (er) { toast(er.message, 'err'); draw(); } }));
+    on(el, 'click', '#src-edit, #src-cols', b => busy(b, async () => { edit = true; f = null; fl = null; lay = {}; hid = []; lbl = {}; map = Object.assign({}, cfg.map); xs = []; xrem = []; hist = []; opt = { update: !!cfg.update, deactivate: !!cfg.deactivate, auto: !!cfg.auto, push: cfg.push !== false, hitung: cfg.hitung !== false, hapus: cfg.hapus !== false }; prev = null; draft = cfg.url; try { await load(cfg.tab); } catch (er) { toast(er.message, 'err'); draw(); } }));
     on(el, 'click', '#src-off', async () => { if (!await confirmDlg('Lepas tautan', 'Data karyawan yang sudah ada tetap tersimpan. Penarikan otomatis dihentikan.', 'Lepas', true)) return; try { await api('src.unlink'); cfg = null; st = { cfg: null, last: null }; edit = true; f = null; map = {}; prev = null; draw(); toast('Tautan dilepas.', 'ok'); } catch (e) { toast(e.message, 'err'); } });
     on(el, 'click', '#src-check', b => busy(b, async () => { prev = await api('src.sync', { commit: false }); draw(); }));
     on(el, 'click', '#src-run', b => busy(b, async () => {
@@ -567,3 +568,4 @@ VIEWS.audit = {
     on(el, 'click', '#u-csv', b => busy(b, async () => { const r = await api('audit.list', { kat: st.kat, q: st.q, pageSize: 100, page: 1 }); exportCsv('Audit_Log', ['Waktu', 'Pelaku', 'Aksi', 'Objek', 'ID', 'Lama', 'Baru', 'Status'], r.items.map(a => [a.waktu, a.pengguna, a.aksi, a.objek, a.id_objek, a.nilai_lama, a.nilai_baru, a.status])); }));
   }
 };
+

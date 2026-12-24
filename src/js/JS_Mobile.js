@@ -1,9 +1,8 @@
-
 /* =====================================================================
  * JS_Mobile — layar karyawan & manajer (mobile first)
  * ===================================================================== */
 function statusChip(s) {
-  const m = { 'Tepat Waktu': 'mint', 'Terlambat': 'amber', 'Cuti': 'blue', 'Izin': 'blue', 'Sakit': 'blue', 'Alpa': 'red', 'Menunggu Persetujuan': 'amber', 'Menunggu': 'amber', 'Disetujui': 'mint', 'Ditolak': 'red', 'Dikunci': 'mint', 'Dihitung': 'amber', 'Berlanjut': 'amber', 'Draft': '', 'Libur': '', 'Dibatalkan': '' };
+  const m = { 'Tepat Waktu': 'mint', 'Terlambat': 'amber', 'Cuti': 'blue', 'Izin': 'blue', 'Sakit': 'blue', 'Alpa': 'red', 'Menunggu Persetujuan': 'amber', 'Menunggu': 'amber', 'Belum Konfirmasi': 'amber', 'Belum Absen': '', 'Disetujui': 'mint', 'Ditolak': 'red', 'Dikunci': 'mint', 'Dihitung': 'amber', 'Berlanjut': 'amber', 'Draft': '', 'Libur': '', 'Dibatalkan': '' };
   return '<span class="chip ' + (m[s] || '') + '">' + esc(s) + '</span>';
 }
 function mHeader(title, sub, opt) {
@@ -126,7 +125,7 @@ function ringSvg(pct, size, label, sub) {
 }
 function homeQuick() {
   const TC = { 1: 'var(--peach)', 2: 'var(--teal-bg)', 3: 'var(--amber-bg)', 4: 'var(--blue-bg)' };
-  const QA = [['absen', '', 'pin', 'Absen', 1], ['cuti', '', 'calendar', 'Cuti', 2], ['cuti', 'lembur', 'clock', 'Lembur', 3], ['cuti', 'koreksi', 'alert', 'Koreksi', 4], ['slip', '', 'slip', 'Slip Gaji', 1], ['profil', '', 'wallet', 'Piutang', 2], ['kpiSaya', '', 'target', 'KPI', 3], ['trainSaya', '', 'badge', 'Training', 4], ['instruksi', '', 'send', 'Instruksi', 1], ['ann', '', 'megaphone', 'Info', 2], ['profil', '', 'user', 'Profil', 3]];
+  const QA = [['absen', '', 'pin', 'Absen', 1], ['cuti', '', 'calendar', 'Cuti', 2], ['cuti', 'lembur', 'clock', 'Lembur', 3], ['cuti', 'koreksi', 'alert', 'Koreksi', 4], ['ba', '', 'file', 'Berita Acara', 4], ['slip', '', 'slip', 'Slip Gaji', 1], ['profil', '', 'wallet', 'Piutang', 2], ['kpiSaya', '', 'target', 'KPI', 3], ['trainSaya', '', 'badge', 'Training', 4], ['instruksi', '', 'send', 'Instruksi', 1], ['ann', '', 'megaphone', 'Info', 2], ['profil', '', 'user', 'Profil', 3]];
   return '<div class="qgrid">' + QA.filter(q => (q[3] !== 'Piutang' || modulOk('piutang')) && modulOk(q[0])).map(q => '<button class="qa t' + q[4] + '" ' + (q[0] === 'absen' ? 'data-absen' : 'data-go="' + q[0] + '"') + (q[1] ? ' data-tab="' + q[1] + '"' : '') + '><i style="background:' + TC[q[4]] + '">' + ic(q[2]) + '</i><span>' + q[3] + '</span></button>').join('') + '</div>';
 }
 function homeRiwayat(sm) {
@@ -178,6 +177,11 @@ function homeTrain(sm) {
     (b ? '<div class="mrow" style="margin-top:6px"><span class="ic-dot">' + ic('badge', 'sm') + '</span><div class="grow"><b style="font-size:13px">' + esc(b.judul) + '</b><div class="muted" style="font-size:11.5px">' + esc(fmtDate(b.mulai)) + '</div></div></div>' : '');
 }
 function homeHtml(sm) {
+  const h = homeHtmlBase(sm), al = absAlertHtml(S.absAlert, true);
+  if (!al) return h;
+  const i = h.indexOf('<div class="card'); return i < 0 ? al + h : h.slice(0, i) + al + h.slice(i);
+}
+function homeHtmlBase(sm) {
   const B = S.boot, u = B.user, first = u.nama.split(' ')[0], t = B.today, c = B.cuti, an = B.pengumuman;
   const hello = greetWord() + ',', dt = fmtDateLong(t.tanggal);
   const wid = (title, body, link) => '<div class="card wcard"><div class="wt"><div class="h-title">' + title + '</div>' + (link ? '<button class="link" data-go="' + link[0] + '"' + (link[2] ? ' data-tab="' + link[2] + '"' : '') + '>' + link[1] + '</button>' : '') + '</div>' + body + '</div>';
@@ -228,6 +232,8 @@ VIEWS.home = {
     };
     paint();
     on(el, 'click', '[data-go]', b => go(b.dataset.go, b.dataset.tab ? { tab: b.dataset.tab } : null));
+    const absLoad = () => api('att.alerts').then(a => { window.__absA = a; S.absAlert = a; if (alive && S.view === 'home' && el.isConnected) paint(); }).catch(() => {});
+    absBind(el, absLoad); absLoad();
     on(el, 'click', '[data-absen]', () => openAbsen());
     // ringkasan bulan ini & status absen dari server
     api('home.sum').then(r => { sm = r; if (r.instruksi && typeof setInsUnread === 'function') setInsUnread(r.instruksi.belum); if (alive && S.view === 'home' && el.isConnected) paint(); }).catch(() => {});
@@ -426,7 +432,7 @@ VIEWS.cuti = {
       const h = await api('lv.mine'), box = $('#hist'); if (!box) return;
       box.innerHTML = '<div class="status-row"><div class="h-title">Riwayat Pengajuan Saya</div><span class="muted" style="font-size:12px">Terbaru</span></div>' +
         (h.items.length ? h.items.map(i => '<div class="hist"><div class="grow"><b style="font-size:13.5px">' + esc(i.label) + '</b><div class="muted" style="font-size:12px">' + esc(fmtRange(i.mulai, i.selesai)) + (i.jam_mulai ? ' · ' + esc(i.jam_mulai) + (i.jam_selesai ? '–' + esc(i.jam_selesai) : '') + ' WIB' : '') + (i.lampiran ? ' · ' + ic('clip', 'sm') : '') + '</div>' +
-          (i.komentar ? '<div style="font-size:12px;color:var(--red);margin-top:2px">Catatan: ' + esc(i.komentar) + '</div>' : '') + (i.bisaBatal ? '<button class="linkbtn" data-cancel="' + i.id + '">Batalkan</button>' : '') + '</div>' + statusChip(i.status) + '</div>').join('') : '<div class="empty">Belum ada pengajuan.</div>');
+          (i.proses ? '<div style="font-size:12px;color:var(--amber);margin-top:2px">' + esc(i.proses) + '</div>' : '') + (i.komentar ? '<div style="font-size:12px;color:var(--red);margin-top:2px">Catatan: ' + esc(i.komentar) + '</div>' : '') + (i.bisaBatal ? '<button class="linkbtn" data-cancel="' + i.id + '">Batalkan</button>' : '') + '</div>' + statusChip(i.status) + '</div>').join('') : '<div class="empty">Belum ada pengajuan.</div>');
     }
     on(el, 'click', '[data-cancel]', async b => {
       if (!(await confirmDlg('Batalkan pengajuan?', 'Pengajuan akan dibatalkan dan saldo (jika ada) dikembalikan.', 'Ya, batalkan', true))) return;
@@ -473,14 +479,14 @@ VIEWS.profil = {
     const p = await api('profile.get');
     el.innerHTML = '<div class="m-top"><button class="backbtn" data-back aria-label="Kembali">' + ic('back') + '</button><b style="font-size:17px;margin-left:4px">Profil &amp; Dokumen</b><div class="grow"></div><span class="chip mint">' + (p.aktif ? 'Aktif' : 'Nonaktif') + '</span></div>' +
       '<div class="m-body" style="margin-top:8px"><div class="card"><div class="row" style="gap:14px"><button class="phbtn" id="prof-photo" aria-label="Ubah foto profil">' + avatarHtml('lg', p.initials, p.foto) + '<span class="phcam">' + ic('camera', 'sm') + '</span></button><div><b style="font-size:19px">' + esc(p.nama) + '</b><div class="muted" style="font-size:12.5px">' + esc(p.jabatan) + ' · ' + esc(p.departemen) + '</div><div class="mono muted" style="font-size:11.5px;margin-top:2px">NIK ' + esc(p.nik) + ' · ' + esc(p.status_kerja) + '</div></div></div></div>' +
-      '<div class="card"><div class="h-title" style="margin-bottom:6px">Informasi Karyawan</div>' +
+      '<div id="prof-edit-box"></div><div class="card"><div class="status-row"><div class="h-title" style="margin-bottom:6px">Informasi Karyawan</div><button class="btn sm" id="prof-edit">' + ic('edit', 'sm') + 'Ubah Data Saya</button></div>' +
       [['Email Kerja', p.email], ['Nomor HP', p.hp || '-'], ['Atasan Langsung', p.atasan || '-'], ['Status PTKP', p.ptkp], ['Rekening Gaji', (p.bank || '-') + ' · ' + (p.no_rekening || '-')], ['Masa Kerja', p.masa_kerja]].map(r => '<div class="kv"><span>' + r[0] + '</span><span class="' + (r[0] === 'Rekening Gaji' || r[0] === 'Nomor HP' ? 'mono' : '') + '">' + esc(r[1]) + '</span></div>').join('') + '</div>' +
       (S.boot.face && S.boot.face.tersedia && S.boot.face.aktif ? '<button class="listrow" id="prof-face"><span class="grow"><b style="display:block">Pengenalan Wajah</b><span class="muted" style="font-size:12px">' + (S.boot.face.terdaftar ? 'Wajah sudah terdaftar · ketuk untuk daftar ulang' : 'Belum terdaftar · wajib untuk absen') + '</span></span>' + ic('chevr') + '</button>' : '') +
       '<div id="prof-sp"></div><div id="prof-pt"></div>' +
       '<button class="listrow" id="prof-notif"><span class="grow"><b style="display:block">Notifikasi & Aplikasi</b><span class="muted" style="font-size:12px">Suara notifikasi dan cara memasang aplikasi</span></span>' + ic('chevr') + '</button>' +
       '<div class="card"><div class="status-row"><div class="h-title">Dokumen Saya</div><span class="muted">' + ic('cloud') + '</span></div><div class="col" id="docs" style="gap:8px">' +
       (p.docs.length ? p.docs.map(d => '<div class="docrow"><div class="ic">' + ic('file') + '</div><div class="grow"><div class="nm">' + esc(d.nama) + '</div><div class="sb">' + kb(d.ukuran) + ' · ' + esc(d.jenis) + '</div></div><button class="iconbtn" data-dl="' + d.id + '" aria-label="Unduh">' + ic('download', 'sm') + '</button></div>').join('') : '<div class="empty">Belum ada dokumen.</div>') +
-      '</div></div><div class="muted" style="font-size:12px;padding:0 6px">Ada perubahan alamat, rekening, atau dokumen? Hubungi HR Admin untuk pembaruan.</div>' +
+      '</div></div><div class="muted" style="font-size:12px;padding:0 6px">Ubah alamat, rekening, KTP/NPWP lewat tombol Ubah Data Saya; perubahan berlaku setelah disetujui HR. Untuk dokumen, hubungi HR Admin.</div>' +
       '<div class="grid2"><button class="btn" id="pw">' + ic('lock', 'sm') + 'Ganti Password</button><button class="btn danger" id="lo">' + ic('logout', 'sm') + 'Keluar</button></div></div>';
     bindBack(el, 'home');
     on(el, 'click', '[data-dl]', b => busy(b, async () => { const f = await api('doc.download', { id: b.dataset.dl }); download(f.name, f.mime, f.data); }));
@@ -488,6 +494,8 @@ VIEWS.profil = {
     $('#prof-notif').onclick = openNotifSettings;
     if ($('#prof-face')) $('#prof-face').onclick = () => openFaceEnroll(() => go('profil'));
     $('#prof-photo').onclick = openPhotoDialog;
+    $('#prof-edit').onclick = () => busy($('#prof-edit'), () => profEditDlg(() => go('profil')));
+    profEditBanner();
     api('profile.piutang').then(r => {
       const box = $('#prof-pt'); if (!box || !r || !r.items || !r.items.length) return;
       box.innerHTML = '<div class="card"><div class="status-row"><div class="h-title">Piutang Saya</div><b class="mono">' + rp(r.saldo) + '</b></div>' + r.items.map(x => {
@@ -503,6 +511,34 @@ VIEWS.profil = {
     $('#pw').onclick = () => modal({ title: 'Ganti Password', body: '<div class="field"><label class="f">Password lama</label><input class="in" type="password" id="pw0" autocomplete="current-password"></div><div class="field"><label class="f">Password baru (min. 8 karakter)</label><input class="in" type="password" id="pw1" autocomplete="new-password"></div>', actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: async m => { const pr = await api('changePassword', { lama: $('#pw0', m.el).value, baru: $('#pw1', m.el).value }); if (pr && pr.token) { S.token = pr.token; saveToken(pr.token); } toast('Password diperbarui.', 'ok'); } }] });
   }
 };
+
+/* ---------- Ubah data profil sendiri (berlaku setelah disetujui HR) ---------- */
+async function profEditBanner() {
+  try {
+    const r = await api('profile.edit.get'), box = $('#prof-edit-box'); if (!box) return;
+    const pend = r.pending, last = r.riwayat && r.riwayat[0];
+    box.innerHTML = pend ? '<div class="card" style="background:#FFF4DD"><b style="font-size:13.5px">Perubahan data menunggu persetujuan HR</b><div class="muted" style="font-size:12px;margin:4px 0 8px">' + pend.items.map(x => esc(x.label)).join(', ') + '</div><button class="btn sm" id="pe-cancel">Batalkan pengajuan</button></div>'
+      : (last && last.status === 'Ditolak' ? '<div class="card" style="background:#FDECEC"><b style="font-size:13px">Perubahan data terakhir ditolak HR</b><div class="muted" style="font-size:12px">' + esc(last.komentar || '') + '</div></div>' : '');
+    const b = $('#pe-cancel'); if (b) b.onclick = () => busy(b, async () => { await api('profile.edit.cancel'); toast('Pengajuan dibatalkan.', 'ok'); go('profil'); });
+  } catch (e) { /* abaikan */ }
+}
+async function profEditDlg(done) {
+  const r = await api('profile.edit.get'), d = r.data;
+  const row = f => {
+    const id = 'pe-' + f.k, v = d[f.k];
+    if (f.k === 'jk') return fldHtml(id, f.label, sel(id, [['', '- Belum diisi -'], ['L', 'Laki-laki'], ['P', 'Perempuan']], v));
+    if (f.k === 'status_nikah') return fldHtml(id, f.label, sel(id, [['TK', 'Tidak Kawin (TK)'], ['K', 'Kawin (K)']], v || 'TK'));
+    if (f.k === 'jml_tanggungan') return fldHtml(id, f.label, sel(id, [[0, '0'], [1, '1'], [2, '2'], [3, '3']], v || 0));
+    if (f.k === 'tgl_lahir') return fldHtml(id, f.label, inp(id, v, 'date'));
+    if (f.k === 'alamat') return fldHtml(id, f.label, '<textarea class="in" id="' + id + '" maxlength="300" rows="2">' + esc(v) + '</textarea>');
+    return fldHtml(id, f.label, inp(id, v, 'text', 'maxlength="' + f.max + '"' + (f.k === 'ktp' ? ' inputmode="numeric"' : '')));
+  };
+  modal({ title: 'Ubah Data Saya', sub: 'Perubahan baru berlaku setelah disetujui HR.', wide: true, sticky: true,
+    body: (r.pending ? '<div class="tahap atasan" style="margin-bottom:10px">Ada pengajuan yang masih menunggu HR. Mengirim ulang akan menggantikannya.</div>' : '') + '<div class="grid2">' + r.fields.map(row).join('') + '</div>',
+    actions: [{ label: 'Batal', onClick: () => true }, { label: 'Kirim ke HR', cls: 'primary', onClick: async m => {
+      const data = {}; r.fields.forEach(f => { const e = $('#pe-' + f.k, m.el); if (e) data[f.k] = e.value.trim(); });
+      try { const x = await api('profile.edit.submit', { data }); toast(x.jumlah + ' perubahan dikirim ke HR untuk disetujui.', 'ok'); if (done) done(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
+}
 
 /* ---------- Pengumuman ---------- */
 VIEWS.ann = {
@@ -523,6 +559,11 @@ function reqChip(i) {
   if (i.tipe === 'luar') return '<span class="chip amber">Luar Kantor</span>';
   return '<span class="chip ' + (i.tipe === 'cuti' ? 'mint' : 'blue') + '">' + esc(i.label) + '</span>';
 }
+function tahapInfo(i) {
+  if (!i.tahap) return '';
+  return '<div class="tahap ' + (i.tahap === 'hrd' ? 'hrd' : 'atasan') + '">' + (i.tahap === 'atasan' ? '<b>Tahap 1</b> · menunggu persetujuan atasan langsung' : '<b>Tahap 2</b> · disetujui atasan' + (i.atasan_nama ? ' (' + esc(i.atasan_nama) + ')' : '') + ' · menunggu HR mengetahui' + (i.atasan_ket ? '<span class="muted"> — “' + esc(i.atasan_ket) + '”</span>' : '')) + '</div>';
+}
+const decideToast = r => toast(r.tahap === 'hrd' ? 'Disetujui dan diteruskan ke HR untuk diketahui.' : 'Pengajuan ' + r.status.toLowerCase() + '.', 'ok');
 function reqDetail(i) {
   if (i.tipe === 'lembur') return fmtDate(i.mulai) + ' · ' + i.jam_mulai + ' – ' + i.jam_selesai + ' (' + (Math.round(i.durasi * 10) / 10) + ' jam)';
   if (i.tipe === 'koreksi') return fmtDate(i.mulai) + ' · masuk ' + (i.extra.jam_masuk || '-') + ' · pulang ' + (i.extra.jam_pulang || '-');
@@ -536,16 +577,16 @@ async function renderApprovals(el, desk) {
   el.innerHTML = (desk ? '<div class="pg-head"><div><h1>Pengajuan</h1><div class="sub">Persetujuan cuti, izin, lembur, dan koreksi absensi seluruh karyawan</div></div></div>' : mHeader('Persetujuan Tim', '', { brand: 'Next One · ' + S.boot.user.peran, badge: '<span class="chip amber" id="ap-badge" style="margin-top:6px"></span>' })) +
     '<div class="' + wrap + '"><div class="ap-bar" style="margin-bottom:' + (desk ? '16px' : '12px') + '"><div class="pills" id="ap-pills"></div><div class="seg vt" id="ap-vt" role="group" aria-label="Tampilan"></div></div><div id="ap-list"></div></div>';
   const cardHtml = i => '<div class="reqcard" data-id="' + i.id + '"><div class="row between" style="align-items:flex-start"><div class="row"><div class="avatar sm">' + esc(i.initials) + '</div><div><b>' + esc(i.nama) + '</b><div class="muted" style="font-size:12px">' + esc(i.jabatan) + '</div></div></div>' + reqChip(i) + '</div>' +
-    '<div class="reqbox"><div class="t">' + esc(reqDetail(i)) + '</div><div style="font-size:12.5px;margin-top:4px">' + esc(i.alasan) + '</div>' +
+    '<div class="reqbox"><div class="t">' + esc(reqDetail(i)) + '</div>' + tahapInfo(i) + '<div style="display:none"></div><div style="font-size:12.5px;margin-top:4px">' + esc(i.alasan) + '</div>' +
     (i.flag ? '<div style="font-size:11.5px;color:var(--amber);margin-top:4px">' + ic('warn', 'sm') + ' ' + esc(i.flag) + '</div>' : '') + (i.lampiran ? '<button class="linkbtn" data-att="' + i.id + '">' + ic('clip', 'sm') + ' Lihat lampiran</button>' : '') + (i.menunggu_hari >= 2 ? '<div style="font-size:11.5px;color:var(--amber);margin-top:2px">Menunggu ' + i.menunggu_hari + ' hari</div>' : '') + '</div>' +
     '<label class="f" style="font-size:11px">Catatan <span class="muted" style="font-weight:400">(wajib diisi jika menolak)</span></label><input class="in" data-note placeholder="Tulis catatan keputusan..." maxlength="300" style="margin-bottom:10px">' +
-    '<div class="grid2"><button class="btn danger" data-act="tolak">' + ic('x', 'sm') + 'Tolak</button><button class="btn teal" data-act="setuju">' + ic('check', 'sm') + 'Setuju</button></div></div>';
+    '<div class="grid2"><button class="btn danger" data-act="tolak">' + ic('x', 'sm') + 'Tolak</button><button class="btn teal" data-act="setuju">' + ic('check', 'sm') + esc(i.aksiLabel || 'Setuju') + '</button></div></div>';
   const rowHtml = i => '<div class="lrow" data-id="' + i.id + '"><div class="avatar sm">' + esc(i.initials) + '</div>' +
     '<div class="lmain"><div class="row" style="gap:8px;flex-wrap:wrap"><b>' + esc(i.nama) + '</b>' + reqChip(i) + '</div>' +
-    '<div class="ldet">' + esc(reqDetail(i)) + '</div><div class="lalasan">' + esc(i.alasan) + '</div>' +
+    '<div class="ldet">' + esc(reqDetail(i)) + '</div>' + tahapInfo(i) + '<div class="lalasan">' + esc(i.alasan) + '</div>' +
     (i.flag ? '<div class="lwarn">' + ic('warn', 'sm') + ' ' + esc(i.flag) + '</div>' : '') +
     (i.lampiran ? '<button class="linkbtn" data-att="' + i.id + '">' + ic('clip', 'sm') + ' Lampiran</button>' : '') + '</div>' +
-    '<div class="lact"><button class="btn sm danger" data-act="tolak" data-quick="1" aria-label="Tolak">' + ic('x', 'sm') + '<span>Tolak</span></button><button class="btn sm teal" data-act="setuju" data-quick="1" aria-label="Setuju">' + ic('check', 'sm') + '<span>Setuju</span></button></div></div>';
+    '<div class="lact"><button class="btn sm danger" data-act="tolak" data-quick="1" aria-label="Tolak">' + ic('x', 'sm') + '<span>Tolak</span></button><button class="btn sm teal" data-act="setuju" data-quick="1" aria-label="Setuju">' + ic('check', 'sm') + '<span>' + esc(i.aksiLabel || 'Setuju') + '</span></button></div></div>';
   function paint(items) {
     const box = $('#ap-list') || document.createElement('div');
     ($('#ap-vt')||NUL).innerHTML = [['card', 'dash', 'Kartu'], ['list', 'menu', 'Daftar']].map(v => '<button type="button" class="' + (mode === v[0] ? 'on' : '') + '" data-vt="' + v[0] + '" aria-pressed="' + (mode === v[0]) + '">' + ic(v[1], 'sm') + '<span>' + v[2] + '</span></button>').join('');
@@ -573,10 +614,7 @@ async function renderApprovals(el, desk) {
       const inp = $('[data-note]', card); note = inp.value.trim();
       if (tolak && !note) { inp.classList.add('err'); inp.focus(); toast('Catatan wajib diisi saat menolak.', 'err'); return; }
     }
-    await busy(b, async () => {
-      const r = await api('lv.decide', { id: card.dataset.id, aksi: b.dataset.act, catatan: note });
-      toast('Pengajuan ' + r.status.toLowerCase() + '.', 'ok'); await load();
-    });
+    await optimistic('lv.decide', { id: card.dataset.id, aksi: b.dataset.act, catatan: note }, { node: card, ok: decideToast, after: () => { load().catch(() => {}); refreshPending(); } });
   });
   on(el, 'click', '[data-att]', b => busy(b, async () => { const f = await api('lv.attachment', { id: b.dataset.att }); download(f.name, f.mime, f.data); }));
   on(el, 'input', '[data-note]', n => n.classList.remove('err'));
@@ -593,3 +631,4 @@ VIEWS.team = {
       (r.items.length ? r.items.map(m => '<div class="hist"><div class="row"><div class="avatar sm">' + esc(m.initials) + '</div><div><b style="font-size:13.5px">' + esc(m.nama) + '</b><div class="muted" style="font-size:12px">' + esc(m.jabatan) + (m.jam_masuk ? ' · masuk <span class="mono">' + esc(m.jam_masuk) + '</span>' : '') + '</div></div></div>' + statusChip(m.status) + '</div>').join('') : '<div class="empty">Belum ada anggota tim.</div>') + '</div></div>';
   }
 };
+

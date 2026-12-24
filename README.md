@@ -35,4 +35,4 @@ Folder ini hanya berisi **tampilan** (HTML/CSS/JS). Semua data, logika, Sheet, d
 ## Mengubah tampilan (setelah ini)
 1. Edit file di `src/js/*.js` atau `src/style.css`.
 2. Jalankan `bash build.sh` (butuh Node.js) untuk membuat ulang `app.js` dan `style.css`.
-3. Naikkan nomor versi di tiga tempat: `?v=9` di `index.html` (3 tempat), `?v=9` di `sw.js`, dan `VER` di `sw.js` (mis. `nextone-v6`). Lalu commit semuanya.
+3. Naikkan nomor versi di tiga tempat: `?v=13` di `index.html` (3 tempat), `?v=13` di `sw.js`, dan `VER` di `sw.js` (mis. `nextone-v6`). Lalu commit semuanya.

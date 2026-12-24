@@ -1,4 +1,3 @@
-
 /* ============================ LOGO, NOTIFIKASI SUARA, PASANG APLIKASI ============================ */
 ICONS.bell = '<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/>';
 ICONS.image = '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>';
@@ -60,7 +59,7 @@ function openPhotoDialog(t) {
 
 /* ---------- logo ---------- */
 const brandLogo = () => (S.boot && S.boot.cfg && S.boot.cfg.logo) || (window.__BRAND__ && window.__BRAND__.logo) || store('shr_logo') || '';
-const brandMark = () => { const l = brandLogo(); return l ? '<img class="brand-img" alt="" src="' + esc(l) + '">' : ic('badge'); };
+const brandMark = () => { const l = brandLogo(); return l ? '<img class="brand-img" alt="" src="' + esc(l) + '">' : '<img class="brand-img mk" alt="" src="' + NO_MARK + '">'; };
 const brandCls = () => brandLogo() ? ' class="has-img"' : '';
 const LOGO_MAXLEN = 45000;
 function logoFromFile(f) {
@@ -101,8 +100,8 @@ VIEWS.brand = {
         '<div class="twocol"><div class="card"><h3 class="h-title">Logo Perusahaan</h3><div class="h-sub">PNG, JPG, atau WebP. Otomatis diperkecil (maks. 256 px).</div>' +
         '<div style="margin:14px 0;display:flex;gap:12px;flex-wrap:wrap"><div style="width:150px;height:110px;border:1px solid var(--line);border-radius:14px;background:#fff;display:grid;place-items:center">' + (logo ? '<img src="' + esc(logo) + '" alt="Logo" style="max-width:130px;max-height:90px">' : '<span class="muted" style="font-size:12px">Belum ada logo</span>') + '</div>' +
         '<div style="width:150px;height:110px;border-radius:14px;background:#1E1B4B;display:grid;place-items:center">' + (logo ? '<img src="' + esc(logo) + '" alt="" style="max-width:130px;max-height:90px">' : '') + '</div></div>' +
-        '<div class="row" style="gap:8px"><button class="btn" id="b-up">' + ic('upload', 'sm') + 'Unggah Logo</button><button class="btn danger" id="b-del"' + (logo ? '' : ' disabled') + '>Hapus Logo</button></div>' +
-        '<div class="muted" style="font-size:12px;margin-top:10px">Nama perusahaan diubah di menu Pengaturan.</div></div>' +
+        '<div class="row" style="gap:8px"><button class="btn" id="b-up"' + (d.lock_logo ? ' disabled' : '') + '>' + ic('upload', 'sm') + 'Unggah Logo</button><button class="btn danger" id="b-del"' + (logo && !d.lock_logo ? '' : ' disabled') + '>Hapus Logo</button></div>' +
+        '<div class="muted" style="font-size:12px;margin-top:10px">' + (d.lock_logo ? 'Logo dikelola oleh penyedia lisensi dan tidak dapat diubah di sini. ' : '') + (d.lock_nama ? 'Nama perusahaan juga dikelola penyedia lisensi.' : 'Nama perusahaan diubah di menu Pengaturan.') + '</div></div>' +
         '<div class="card"><h3 class="h-title">Favicon &amp; Pratinjau Tautan</h3><div class="h-sub">Opsional. Gambar yang tampil di tab browser dan saat tautan dibagikan.</div>' +
         fldHtml('b-fav', 'URL gambar (https)', inp('b-fav', d.favicon_url || '', 'url', 'placeholder="https://contoh.co.id/logo.png"'), 'Harus berupa alamat gambar publik. Berlaku saat aplikasi dibuka berikutnya. Logo di atas tidak dipublikasikan otomatis, karena berkas Drive aplikasi sengaja tidak dibagikan ke publik.') + '</div></div>';
     };
@@ -331,3 +330,66 @@ function openFaceEnroll(done) {
   Face.load().catch(e => { $('#fe-msg', m.el).textContent = e.message; });
   startCam($('#fe-vid', m.el)).then(st => { stream = st; $('#fe-msg', m.el).textContent = st ? 'Posisikan wajah di tengah lalu tekan Ambil Sampel.' : (camWhy || 'Kamera tidak dapat dibuka.'); });
 }
+
+/* ---------- tombol ikon & peringatan absensi ---------- */
+const icoBtn = (icn, attrs, title, cls) => ibtn(attrs, icn, title, cls);
+/* Kartu peringatan ringkas: satu baris ringkasan, bisa dibuka/ditutup (panah) dan dihilangkan (X) untuk hari ini. */
+const _alKey = k => 'shr_alc_' + ((S.boot && S.boot.user && S.boot.user.id) || '') + '_' + k;
+const _alGet = k => { try { return JSON.parse(store(_alKey(k)) || '{}') || {}; } catch (e) { return {}; } };
+const _alSet = (k, o) => store(_alKey(k), JSON.stringify(o), true);
+function alCard(title, body, act, key, summary, count) {
+  key = key || title; const st = _alGet(key), gone = st.d === todayStr(), open = !!st.o;
+  return '<div class="card al-card' + (open ? ' open' : '') + '" data-alk="' + esc(key) + '"' + (gone ? ' hidden data-algone="1"' : '') + '>' +
+    '<div class="al-head"><button type="button" class="al-tog" data-altog aria-expanded="' + open + '" title="Tampilkan / sembunyikan rincian"><span class="al-chev">' + ic('chevd', 'sm') + '</span><b class="al-t">' + esc(title) + '</b>' + (count ? '<span class="chip amber">' + esc(count) + '</span>' : '') + (summary ? '<span class="al-sum muted">' + summary + '</span>' : '') + '</button>' +
+    '<button type="button" class="al-x" data-alx aria-label="Hilangkan peringatan ini" title="Hilangkan untuk hari ini">&times;</button></div>' +
+    '<div class="al-body">' + body + (act ? '<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">' + act + '</div>' : '') + '</div></div>';
+}
+const alRow = (l, r, attr) => '<div class="al-row"' + (attr || '') + '><span>' + l + '</span>' + (r ? '<span class="muted">' + r + '</span>' : '') + '</div>';
+function absAlertHtml(a, forHome) {
+  if (!a || (!a.me && !a.team && !a.hr)) return '';
+  let h = '';
+  if (a.hr) {
+    const x = a.hr, rows = [];
+    if (x.hariIni) rows.push(alRow('Belum absen hari ini (jam masuk ' + esc(a.jamMasuk) + ' sudah lewat)', x.hariIni + ' karyawan') + '<div class="al-sub" style="margin:-2px 0 8px 2px">' + x.namaHariIni.map(esc).join(', ') + (x.hariIni > x.namaHariIni.length ? ' dan ' + (x.hariIni - x.namaHariIni.length) + ' lainnya' : '') + '</div>');
+    x.lalu.forEach(d => rows.push(alRow(esc(fmtDate(d.tanggal)) + ': belum diputuskan', d.jumlah + ' karyawan', ' data-absgo="' + esc(d.tanggal) + '" title="Buka Monitoring Absensi"')));
+    if (x.ba && x.ba.jumlah) rows.push(alRow('Berita acara menunggu keputusan HRD', x.ba.jumlah + ' berita acara', ' data-absgo="' + esc(x.ba.tanggal) + '" title="Buka Monitoring Absensi"'));
+    if (rows.length) { const tot = (x.hariIni || 0) + x.lalu.reduce((n, d) => n + d.jumlah, 0); h += alCard('Belum absen / tidak masuk', rows.join(''), '<button type="button" class="btn sm" data-absgo="' + esc(a.tanggal) + '">Buka Monitoring Absensi</button>', 'hr', (x.hariIni ? x.hariIni + ' belum absen hari ini' : '') + (x.hariIni && x.lalu.length ? ' · ' : '') + (x.lalu.length ? x.lalu.reduce((n, d) => n + d.jumlah, 0) + ' perlu diputuskan HR' : ''), tot); }
+    if (x.watch && x.watch.length) h += alCard('Karyawan yang perlu dipanggil', '<div class="al-sub" style="margin:-2px 0 8px 2px">Tidak masuk tanpa keterangan berturut-turut, atau berulang kali tidak masuk dalam 30 hari terakhir.</div>' + x.watch.map((w, i) => '<div class="al-row"><span><b>' + esc(w.nama) + '</b> <span class="muted">' + esc(w.nik) + '</span><span class="al-sub" style="display:block">' + (w.jenis === 'berturut' ? 'Tidak masuk ' + w.hari + ' hari kerja berturut-turut (' + esc(fmtDate(w.dari)) + ' s/d ' + esc(fmtDate(w.sampai)) + ')' + (w.masih ? ', sampai sekarang belum masuk' : '') : 'Tidak masuk ' + w.hari + ' hari dalam 30 hari terakhir, berselang-seling (' + w.episode + ' kali)') + '</span></span><span style="white-space:nowrap">' + (w.dipanggil ? '<span class="chip">Dipanggil ke-' + w.dipanggil.ke + '</span> ' : '') + icoBtn('send', 'data-panggil="' + i + '"', 'Catat pemanggilan') + '</span></div>').join(''));
+  }
+  if (a.team) {
+    const t = a.team, rows = [];
+    if (t.baPerluTtd) rows.push(alRow('Berita acara menunggu tanda tangan Anda', t.baPerluTtd + ' berita acara', ' data-go="ba" title="Buka Berita Acara"'));
+    t.items.forEach(m => rows.push(alRow('<b>' + esc(m.nama) + '</b> <span class="muted">' + esc(m.jabatan || '') + '</span>', (m.hariIni ? 'Belum absen hari ini' : '') + (m.lalu ? (m.hariIni ? ' · ' : '') + m.lalu + ' hari lalu tanpa data' : ''))));
+    h += alCard('Absensi tim Anda', (t.total ? '<div class="al-sub" style="margin:-2px 0 8px 2px">' + t.total + ' anggota tim belum memiliki data absen.</div>' : '') + rows.join('') + (t.total > t.items.length ? '<div class="al-sub">dan ' + (t.total - t.items.length) + ' lainnya</div>' : ''), '<button type="button" class="btn sm" data-go="team">Lihat Tim</button>', 'team', t.total + ' anggota tim belum punya data absen', t.total);
+  }
+  if (a.me) {
+    const m = a.me, rows = [], lalu = m.lalu && m.lalu.length;
+    if (m.hariIni) rows.push(alRow('Anda belum absen hari ini. Jam masuk ' + esc(a.jamMasuk) + ' sudah lewat.'));
+    if (lalu) rows.push(alRow('Tidak ada data absen Anda pada: ' + m.lalu.map(d => esc(fmtDate(d))).join(', ') + (m.jumlahLalu > m.lalu.length ? ', dll.' : '')));
+    h += alCard('Absensi Anda', rows.join('') + (lalu ? '<div class="al-sub">Bila Anda sebenarnya hadir, ajukan Koreksi Absen; atasan menyetujui lalu HR mengetahui.</div>' : ''), (forHome && m.hariIni ? '<button type="button" class="btn primary sm" data-absen>Absen Sekarang</button>' : '') + (lalu ? '<button type="button" class="btn sm" data-go="cuti" data-tab="koreksi">Ajukan Koreksi</button>' : '') + (lalu && (S.boot.modul || []).indexOf('berita_acara') >= 0 ? '<button type="button" class="btn sm" data-go="ba">Buat Berita Acara</button>' : ''), 'me', m.hariIni ? 'Anda belum absen hari ini' : 'Ada hari tanpa data absen', (m.hariIni ? 1 : 0) + (m.jumlahLalu || 0));
+  }
+  const hid = (h.match(/data-algone="1"/g) || []).length;
+  if (hid) h += '<div class="al-restore"><button type="button" class="link" data-alrestore>Tampilkan ' + hid + ' peringatan yang disembunyikan</button></div>';
+  return h;
+}
+function absBind(el, reload) {
+  if (el.__absBound) return; el.__absBound = 1;
+  on(el, 'click', '[data-altog]', b => { const c = b.closest('.al-card'), o = c.classList.toggle('open'); b.setAttribute('aria-expanded', o); const k = c.dataset.alk, st = _alGet(k); st.o = o ? 1 : 0; _alSet(k, st); });
+  on(el, 'click', '[data-alx]', b => { const c = b.closest('.al-card'), k = c.dataset.alk, st = _alGet(k); st.d = todayStr(); _alSet(k, st); c.hidden = true; c.dataset.algone = '1'; const n = el.querySelectorAll('.al-card[data-algone]').length; let r = el.querySelector('.al-restore'); if (!r) { r = document.createElement('div'); r.className = 'al-restore'; r.innerHTML = '<button type="button" class="link" data-alrestore></button>'; c.parentNode.appendChild(r); } r.querySelector('button').textContent = 'Tampilkan ' + n + ' peringatan yang disembunyikan'; });
+  on(el, 'click', '[data-alrestore]', b => { el.querySelectorAll('.al-card[data-algone]').forEach(c => { c.hidden = false; delete c.dataset.algone; const st = _alGet(c.dataset.alk); delete st.d; _alSet(c.dataset.alk, st); }); const r = b.closest('.al-restore'); if (r) r.remove(); });
+  on(el, 'click', '[data-absgo]', b => go('att', { tanggal: b.dataset.absgo }));
+  on(el, 'click', '[data-panggil]', b => { const w = window.__absA && window.__absA.hr && window.__absA.hr.watch[+b.dataset.panggil]; if (w) panggilDlg(w, reload); });
+}
+async function absAlertLoad(el) {
+  const box = $('#abs-alert', el); if (!box) return;
+  absBind(el, () => absAlertLoad(el));
+  try { const a = await api('att.alerts'); window.__absA = a; if (box.isConnected) box.innerHTML = absAlertHtml(a, false); } catch (e) { /* abaikan */ }
+}
+function panggilDlg(w, done) {
+  const dasar = w.jenis === 'berturut' ? 'Tidak masuk ' + w.hari + ' hari kerja berturut-turut (' + w.dari + ' s/d ' + w.sampai + ')' : 'Tidak masuk ' + w.hari + ' hari dalam 30 hari terakhir (' + w.episode + ' kali, berselang)';
+  modal({ title: 'Catat pemanggilan', sub: w.nama + ' · ' + w.nik,
+    body: '<div class="muted" style="font-size:13px;margin-bottom:10px">' + esc(dasar) + '. Catat pemanggilan yang sudah atau akan dilakukan sebagai dasar tindak lanjut, misalnya surat peringatan.</div><div class="fgrid">' + fldHtml('pg-t', 'Tanggal pemanggilan', inp('pg-t', (window.__absA && window.__absA.tanggal) || '', 'date')) + fldHtml('pg-v', 'Cara', sel('pg-v', ['Telepon', 'WhatsApp', 'Surat', 'Tatap muka'].map(x => [x, x]), 'Telepon')) + '</div>' + fldHtml('pg-c', 'Catatan', inp('pg-c', '', 'text', 'maxlength="300" placeholder="Mis. sudah dihubungi, belum ada jawaban"')),
+    actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async m => {
+      try { const r = await api('att.panggil', { karyawan_id: w.id, tanggal: val('pg-t', m.el), via: val('pg-v', m.el), catatan: val('pg-c', m.el), sejak: w.dari, dasar: dasar }); toast('Pemanggilan ke-' + r.ke + ' dicatat.', 'ok'); if (done) done(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
+}
+
