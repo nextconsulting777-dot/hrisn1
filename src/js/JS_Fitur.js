@@ -1,3 +1,4 @@
+
 /* =====================================================================
  * JS_Fitur — Piutang Karyawan, Jenis Cuti, Tarif Lembur, Izin Terlambat & Pulang Cepat, Face Recognition (admin).
  * ===================================================================== */
@@ -112,7 +113,7 @@ VIEWS.tarifLembur = {
             '<div class="fgrid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div class="field"><label class="f">Hari kerja / bulan</label><input class="in" type="number" min="0" max="31" data-k="hari_kerja" value="' + j.hari_kerja + '"></div><div class="field"><label class="f">Pembagi upah/jam</label><input class="in" type="number" min="100" max="250" data-k="pembagi" value="' + j.pembagi + '"></div>' +
             F.map(f => '<div class="field"><label class="f">' + f[1] + '</label><input class="in" type="number" step="0.5" min="1" max="10" data-k="' + f[0] + '" value="' + j[f[0]] + '"></div>').join('') + '</div>' +
             '<div class="muted ex" style="font-size:12px;margin-top:8px">Contoh gaji ' + rp(5000000) + ': upah/jam ' + rp(s.uj) + ' · lembur 3 jam kerja ' + rp(s.k) + ' · 10 jam libur ' + rp(s.l) + '</div></div>'; }).join('') + '</div>' +
-        '<div class="card" style="margin-top:14px"><div class="row between" style="gap:12px;flex-wrap:wrap"><div class="field" style="margin:0"><label class="f" for="jp-b">Berlaku mulai periode</label><input class="in" id="jp-b" type="month" value="' + esc(t.berlakuBerikut.slice(0, 7)) + '" min="' + esc(new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7)) + '"><div class="muted" style="font-size:11.5px;margin-top:4px">Payroll yang sudah disetujui/dikunci tidak berubah.</div></div><button class="btn primary" id="jp-save">Simpan Pengaturan</button></div>' +
+        '<div class="card" style="margin-top:14px"><div class="row between" style="gap:12px;flex-wrap:wrap"><div class="field" style="margin:0"><label class="f" for="jp-b">Berlaku mulai periode</label><input class="in" id="jp-b" type="month" value="' + esc(t.berlakuBerikut.slice(0, 7)) + '" min="' + esc(new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7)) + '"></div><button class="btn primary" id="jp-save">Simpan Pengaturan</button></div>' +
         (t.akanDatang ? '<div class="muted" style="margin-top:10px;font-size:12px">Pengaturan baru terjadwal mulai ' + esc(fmtDate(t.berlakuBerikut)) + '.</div>' : '') + '</div>';
     };
     draw();
@@ -154,7 +155,7 @@ VIEWS.faceAdmin = {
     el.innerHTML = dHead('Face Recognition', 'Verifikasi wajah saat absen. Karyawan mendaftarkan wajahnya sendiri dari menu Profil', '') +
       (r.tersedia ? '' : '<div class="banner" style="margin-bottom:14px">' + ic('shield') + '<span>Fitur pengenalan wajah tidak termasuk dalam paket lisensi Anda.</span></div>') +
       '<div class="grid4" style="margin-bottom:16px">' + dStat('Status Verifikasi', r.aktif ? 'Aktif' : 'Nonaktif', r.aktif ? 'Wajib saat absen' : 'Absen tanpa verifikasi wajah', '<span class="chip ' + (r.aktif ? 'mint' : '') + '">' + (r.aktif ? 'Berjalan' : 'Mati') + '</span>') + dStat('Wajah Terdaftar', r.terdaftar + ' / ' + r.total, 'Karyawan aktif', '', 'g') + dStat('Belum Mendaftar', r.total - r.terdaftar, 'Perlu mendaftar di Profil', '', 'a') + dStat('Ketelitian', String(r.batas), 'Makin kecil makin ketat') + '</div>' +
-      (isSuper && r.tersedia ? '<div class="card" style="margin-bottom:16px"><div class="row between" style="flex-wrap:wrap;gap:12px"><label class="check"><input type="checkbox" id="fa-on"' + (r.aktif ? ' checked' : '') + '><span><b>Wajib verifikasi wajah saat absen</b><br><span class="muted" style="font-size:12px">Karyawan yang belum mendaftar akan diminta mendaftar lebih dulu</span></span></label>' +
+      (isSuper && r.tersedia ? '<div class="card" style="margin-bottom:16px"><div class="row between" style="flex-wrap:wrap;gap:12px"><label class="check"><input type="checkbox" id="fa-on"' + (r.aktif ? ' checked' : '') + '><span><b>Wajib verifikasi wajah saat absen</b><br></span></label>' +
         '<div class="row" style="gap:8px"><select class="in" id="fa-thr" style="width:auto">' + [['0.45', 'Ketat (0.45)'], ['0.5', 'Seimbang (0.5)'], ['0.55', 'Longgar (0.55)']].map(o => '<option value="' + o[0] + '"' + (String(r.batas) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select><button class="btn primary sm" id="fa-save">Simpan</button></div></div></div>' : '') +
       '<div class="toolbar">' + searchBox('', 'Cari nama atau NIK...') + '<div class="pills">' + [['semua', 'Semua'], ['sudah', 'Terdaftar'], ['belum', 'Belum']].map(f => '<button class="pill' + (f[0] === 'semua' ? ' on' : '') + '" data-ff="' + f[0] + '">' + f[1] + '</button>').join('') + '</div></div><div id="fa-body"></div>';
     draw();
@@ -311,7 +312,7 @@ function knLog(F) {
   return F.log.length ? '<div class="kn-tl">' + F.log.map(l => '<div class="kn-tli"><i></i><div><b>' + esc(l.aksi) + '</b> <span class="muted">· ' + esc(l.oleh) + ' · ' + w(l.waktu) + '</span>' + (l.catatan ? '<div class="kn-cat">' + esc(l.catatan) + '</div>' : '') + '</div></div>').join('') + '</div>' : '<div class="muted" style="font-size:12.5px">Belum ada aktivitas.</div>';
 }
 function knVerif(F) {
-  return '<div class="card"><div class="muted" style="font-size:12.5px;margin-bottom:8px">Verifikasi data bulanan yang sudah benar. Bulan terverifikasi dikunci dari perubahan karyawan.</div><div class="kn-vg">' + F.months.map(m => {
+  return '<div class="card"><div class="kn-vg">' + F.months.map(m => {
     const n = F.indikator.filter(i => i.aktual[m.key] !== undefined && i.aktual[m.key] !== null).length, v = F.verif.indexOf(m.key) >= 0;
     return '<button class="kn-vb' + (v ? ' on' : '') + '" data-ver="' + esc(m.key) + '" data-on="' + (v ? 0 : 1) + '"' + (!v && !n ? ' disabled' : '') + '><b>' + esc(m.label) + '</b><small>' + (v ? 'Terverifikasi' : n + '/' + F.indikator.length + ' terisi') + '</small>' + (v ? ic('check', 'sm') : '') + '</button>';
   }).join('') + '</div></div>';
@@ -365,7 +366,7 @@ function knBulanStrip(F) {
 }
 function knMintaModal(F, done) {
   const c = knCandidates(F);
-  modal({ title: 'Minta pembukaan periode', sub: 'Permintaan dikirim ke HR/Super Admin. Bila disetujui, bulan tersebut dibuka beberapa hari untuk Anda isi.',
+  modal({ title: 'Minta pembukaan periode',
     body: fldHtml('km-b', 'Bulan KPI', sel('km-b', c.map(k => [k, knBlnFull(k)]), c[0])) + fldHtml('km-a', 'Alasan', '<textarea class="in" id="km-a" rows="3" maxlength="300" placeholder="mis. Data cabang terlambat direkap"></textarea>'),
     actions: [{ label: 'Batal' }, { label: 'Kirim permintaan', cls: 'primary', onClick: async mm => { try { const r = await api('kn.minta', { id: F.id, bulan: val('km-b', mm.el), alasan: val('km-a', mm.el) }); toast('Permintaan dikirim ke HR.'); mm.close(); done(r); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
 }
@@ -394,7 +395,7 @@ function knIndModal(F, done) {
     '<div class="kn-eg"><label>Tipe<select class="in" data-f="tipe"><option value="G"' + (r.tipe === 'G' ? ' selected' : '') + '>Gas · makin tinggi makin baik</option><option value="B"' + (r.tipe === 'B' ? ' selected' : '') + '>Break · makin rendah makin baik</option></select></label>' +
     '<label>Jenis<select class="in" data-f="jenis">' + ['Presentase', 'Rate', 'Jumlah'].map(j => '<option' + (r.jenis === j ? ' selected' : '') + '>' + j + '</option>').join('') + '</select></label>' +
     '<label>Bobot (%)<input class="in" data-f="bobot" inputmode="decimal" value="' + esc(r.bobot) + '"></label><label>Target<input class="in" data-f="target" inputmode="decimal" value="' + esc(r.target) + '"></label></div></div>';
-  const m = modal({ title: 'Atur Indikator KPI', sub: 'Presentase/Rate = rata-rata bulanan · Jumlah = total setahun. Total bobot harus 100%.', wide: true, sticky: true,
+  const m = modal({ title: 'Atur Indikator KPI', wide: true, sticky: true,
     body: '<div id="kne-list"></div><div class="row between" style="margin-top:10px"><button class="btn sm" id="kne-add" type="button">+ Tambah indikator</button><span id="kne-tot" class="kn-bw"></span></div>',
     actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: async mm => {
       collect(); try { const r = await api('kn.ind', { id: F.id, items: rows }); toast('Indikator tersimpan.'); mm.close(); done(r); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
@@ -490,7 +491,7 @@ VIEWS.kpiSaya = {
     const mine = async () => {
       const r = await api('kn.mine'), cur = r.forms.find(f => f.tahun === r.tahunAktif), old = r.forms.filter(f => f !== cur);
       const hero = cur ? '<button class="card kn-cur" data-open="' + esc(cur.id) + '"><div class="row between"><b>Periode ' + esc(cur.periode) + '</b>' + knChip(cur.status) + '</div><div class="row" style="gap:16px;align-items:center;margin-top:12px">' + ringSvg(Math.min(100, cur.final != null ? cur.final : (cur.A || 0)), 88, cur.final != null ? knF(cur.final, 1) : (cur.A != null ? knF(cur.A, 1) : '—'), cur.final != null ? 'nilai akhir' : 'sementara') + '<div class="grow col" style="gap:6px;font-size:12.5px"><div>' + cur.nIndikator + ' indikator · bobot ' + knF(cur.totalBobot, 0) + '%</div><div class="kn-mini"><i style="width:' + cur.isi + '%"></i></div><div class="muted" style="font-size:11.5px">Data bulanan terisi ' + cur.isi + '%</div>' + (cur.kriteria ? '<b style="color:' + KN_COL(cur.kriteria) + '">' + esc(cur.kriteria) + '</b>' : '') + '</div></div>' + (cur.status === 'Revisi' ? '<div class="kn-ban red" style="margin:12px 0 0">' + ic('alert') + '<div><b>Perlu revisi</b><div>' + esc(cur.catatan) + '</div></div></div>' : '') + '<div class="kn-go">Buka formulir ' + ic('chevr') + '</div></button>' :
-        '<div class="card kn-new"><div class="kn-nic">' + ic('target') + '</div><b style="font-size:16px">Mulai KPI periode ' + esc(r.periodeAktif) + '</b><div class="muted" style="font-size:12.5px;margin:6px 0 14px">Susun indikator &amp; target Anda, ajukan ke ' + (r.atasan ? esc(r.atasan) : 'atasan') + ', lalu isi data aktual tiap bulan.</div><button class="btn primary" id="kn-new">+ Buat Formulir KPI</button></div>';
+        '<div class="card kn-new"><div class="kn-nic">' + ic('target') + '</div><b style="font-size:16px">Mulai KPI periode ' + esc(r.periodeAktif) + '</b><button class="btn primary" id="kn-new">+ Buat Formulir KPI</button></div>';
       return hero + (old.length ? '<div class="card"><div class="h-title" style="margin-bottom:6px">Riwayat KPI</div>' + old.map(f => '<button class="mrow kn-old" data-open="' + esc(f.id) + '"><div class="grow"><b style="font-size:13px">Periode ' + esc(f.periode) + '</b><div class="muted" style="font-size:11.5px">' + f.nIndikator + ' indikator</div></div>' + knChip(f.status) + '<div style="text-align:right;min-width:64px"><b style="color:' + KN_COL(f.kriteria) + '">' + (f.final != null ? knF(f.final, 1) : '—') + '</b><div class="muted" style="font-size:10.5px">' + esc(f.kriteria) + '</div></div></button>').join('') + '</div>' : '');
     };
     const draw = async () => {
@@ -580,7 +581,7 @@ async function insCompose(cur, done) {
     '<div id="ic-pl" class="field" style="display:none"><label class="f">Penerima <span class="muted" id="ic-cnt"></span></label><div style="max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px">' +
     m.team.map(e => '<label class="check" style="display:flex;padding:5px 0"><input type="checkbox" data-ip="' + esc(e.id) + '"' + (chosen[e.id] ? ' checked' : '') + '> ' + esc(e.nama) + ' <span class="muted mono" style="font-size:11px;margin-left:6px">' + esc(e.nik) + '</span></label>').join('') + '</div></div>' +
     fldHtml('ic-i', 'Isi Instruksi / Koordinasi', '<textarea class="in" id="ic-i" maxlength="1500" rows="6" placeholder="Tulis instruksi, prioritas kerja, atau hal yang perlu dikoordinasikan hari ini...">' + esc(c0.isi || '') + '</textarea>');
-  const mm = modal({ title: cur ? 'Ubah Instruksi' : 'Instruksi Baru', sub: 'Dikirim ke karyawan dan tampil di beranda mereka pada tanggal tersebut', body, actions: [{ label: 'Batal', onClick: () => true }, { label: cur ? 'Simpan' : 'Kirim', cls: 'primary', onClick: async m2 => {
+  const mm = modal({ title: cur ? 'Ubah Instruksi' : 'Instruksi Baru', body, actions: [{ label: 'Batal', onClick: () => true }, { label: cur ? 'Simpan' : 'Kirim', cls: 'primary', onClick: async m2 => {
     try { await api('ins.save', { id: cur && cur.id, judul: val('ic-j', m2.el), tanggal: val('ic-t', m2.el), prioritas: val('ic-p', m2.el), sasaran: val('ic-s', m2.el), isi: val('ic-i', m2.el), penerima: $$('[data-ip]', m2.el).filter(x => x.checked).map(x => x.dataset.ip) }); toast(cur ? 'Instruksi diperbarui.' : 'Instruksi terkirim.', 'ok'); if (done) done(); return true; }
     catch (e) { toast(e.message, 'err'); return false; } } }] });
   const root = (mm && mm.el) || document, sync = () => { const v = val('ic-s', root); $('#ic-pl', root).style.display = v === 'pilih' ? '' : 'none'; const n = $$('[data-ip]', root).filter(x => x.checked).length; $('#ic-cnt', root).textContent = '· ' + n + ' dipilih'; };
@@ -697,7 +698,7 @@ function baCreateDlg(d, done) {
   const o = d.opsi, multi = d.isAtasan || d.isAdmin;
   if (!multi && !d.tanggalOpsi.length) return toast('Tidak ada tanggal yang perlu dibuatkan berita acara. Berita acara hanya untuk hari kerja tanpa data absen dalam ' + o.maxHari + ' hari terakhir.', 'err');
   const tgl = multi ? inp('ba-t', d.tanggalOpsi[0] || dAdd(o.hariIni, -1), 'date', 'min="' + dAdd(o.hariIni, -o.maxHari) + '" max="' + o.hariIni + '"') : sel('ba-t', d.tanggalOpsi.map(t => [t, fmtDateLong(t)]), d.tanggalOpsi[0]);
-  modal({ title: 'Buat berita acara kehadiran', sub: 'Untuk hari kerja yang Anda masuk tetapi tidak/lupa absen. Atasan akan memverifikasi dan menandatangani.', wide: true,
+  modal({ title: 'Buat berita acara kehadiran', wide: true,
     body: (multi ? fldHtml('ba-k', 'Untuk karyawan', sel('ba-k', [['', 'Diri saya sendiri']].concat(d.karyawanOpsi.map(k => [k.id, k.nama + ' (' + k.nik + ')'])), '')) : '') +
       '<div class="fgrid">' + fldHtml('ba-t', 'Tanggal kerja', tgl) + fldHtml('ba-l', 'Lokasi kerja', sel('ba-l', o.lokasi.map(x => [x, x]), o.lokasi[0])) + fldHtml('ba-jm', 'Jam masuk', inp('ba-jm', o.jamMasuk, 'time')) + fldHtml('ba-jp', 'Jam pulang', inp('ba-jp', o.jamPulang, 'time')) + '</div>' +
       fldHtml('ba-a', 'Penyebab tidak absen', sel('ba-a', o.alasan.map(x => [x, x]), o.alasan[0])) +

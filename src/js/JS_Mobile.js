@@ -1,3 +1,4 @@
+
 /* =====================================================================
  * JS_Mobile — layar karyawan & manajer (mobile first)
  * ===================================================================== */
@@ -7,7 +8,7 @@ function statusChip(s) {
 }
 function mHeader(title, sub, opt) {
   opt = opt || {};
-  return '<div class="m-top">' + (opt.back ? '<button class="backbtn" data-back aria-label="Kembali">' + ic('back') + '</button>' : '<div class="brandmini"><i' + brandCls() + '>' + brandMark() + '</i>' + wmText(opt.brand || 'Next One') + '</div>') + '<div class="grow"></div>' + (opt.right || '') + '</div>' +
+  return '<div class="m-top">' + (opt.back ? '<button class="backbtn" data-back aria-label="Kembali">' + ic('back') + '</button>' : '<div class="brandmini"><i' + brandCls() + '>' + brandMark() + '</i>' + (brandLogo() && !opt.brand ? '' : wmText(opt.brand || 'Next One')) + '</div>') + '<div class="grow"></div>' + (opt.right || '') + '</div>' +
     '<div class="m-head"><div class="grow"><h1>' + esc(title) + '</h1>' + (sub ? '<div class="muted" style="font-size:12.5px">' + esc(sub) + '</div>' : '') + '</div>' + (opt.badge || '') + '</div>';
 }
 function bindBack(el, to) { const b = $('[data-back]', el); if (b) b.onclick = () => go(to || 'home'); }
@@ -164,7 +165,7 @@ function homeIns(sm) {
 function homeKpi(sm) {
   if (!sm) return '<div class="skel" style="height:80px;margin:0"></div>';
   const k = sm.kpiForm || {}, wait = k.menunggu ? '<button class="kn-wait" data-go="kpiSaya" data-tab="tim">' + ic('clock', 'sm') + ' ' + k.menunggu + ' formulir KPI tim menunggu persetujuan Anda</button>' : '';
-  if (!k.ada) return '<div class="row" style="gap:12px;align-items:center"><div class="grow"><b>Formulir KPI ' + esc(k.tahun) + '</b><div class="muted" style="font-size:12px">Belum dibuat. Susun indikator &amp; target Anda.</div></div><button class="btn sm primary" data-go="kpiSaya">Buat</button></div>' + wait;
+  if (!k.ada) return '<div class="row" style="gap:12px;align-items:center"><div class="grow"><b>Formulir KPI ' + esc(k.tahun) + '</b><div class="muted" style="font-size:12px">Belum dibuat.</div></div><button class="btn sm primary" data-go="kpiSaya">Buat</button></div>' + wait;
   const bl = k.bulanLalu || {}, m = bl.mine, win = bl.jendela === 'buka' && k.status === 'Disetujui' ? '<button class="kn-wait mint" data-go="kpiSaya">' + ic('calendar', 'sm') + ' Pengisian KPI ' + esc(bl.label) + ' dibuka s/d ' + esc(knTgl(bl.sampai)) + '</button>' : '';
   const lalu = m ? '<div class="kn-last"><div><small>Nilai KPI ' + esc(bl.label) + '</small><b style="color:' + KN_COL(m.kriteria) + '">' + (m.skor != null ? dfmt(m.skor) : 'Belum diisi') + '</b></div>' + (m.kriteria ? '<span class="chip">' + esc(m.kriteria) + '</span>' : '') + '</div>' : '';
   const v = k.final != null ? k.final : k.A;
@@ -216,7 +217,7 @@ function homeHtmlBase(sm) {
     (modulOk('kpiSaya') ? wid('KPI Saya', homeKpi(sm), ['kpiSaya', 'Lihat']) : '') + (modulOk('trainSaya') ? wid('Training Saya', homeTrain(sm), ['trainSaya', 'Lihat']) : '') +
     wid('Pengajuan Saya', homeReq(sm), ['cuti', 'Lihat']) +
     wid('Pengumuman Terbaru', homeAnn(), ['ann', 'Lihat']) +
-    wid('Slip Gaji & Tagihan', homeSlip(sm), ['slip', 'Lihat']) + '</div>';
+    wid('Slip Gaji & Tagihan', homeSlip(sm), ['slip', 'Lihat']) + pwBy() + '</div>';
 }
 VIEWS.home = {
   shell: 'm',
@@ -290,7 +291,7 @@ VIEWS.absen = {
 
     const fOn = Face.on();
     if (fOn && !Face.enrolled()) {
-      body.innerHTML = '<div class="card" style="text-align:center;padding:24px 18px"><div class="logo-sq" style="width:56px;height:56px;border-radius:50%;margin:0 auto 10px">' + ic('camera', 'lg') + '</div><div class="h-title">Daftarkan wajah Anda dulu</div><div class="muted" style="font-size:13px;margin:6px 0 14px">Absensi memakai pengenalan wajah. Pendaftaran cukup sekali (3 foto singkat).</div><button class="btn primary block" id="fe-go">' + ic('camera', 'sm') + 'Daftarkan Wajah</button></div><button class="btn block" data-back2>Kembali ke Beranda</button>';
+      body.innerHTML = '<div class="card" style="text-align:center;padding:24px 18px"><div class="logo-sq" style="width:56px;height:56px;border-radius:50%;margin:0 auto 10px">' + ic('camera', 'lg') + '</div><div class="h-title">Daftarkan wajah Anda dulu</div><button class="btn primary block" id="fe-go">' + ic('camera', 'sm') + 'Daftarkan Wajah</button></div><button class="btn block" data-back2>Kembali ke Beranda</button>';
       $('#fe-go').onclick = () => openFaceEnroll(() => opt ? VIEWS.absen.render(el, opt) : go('absen'));
       $('[data-back2]', body).onclick = () => finish(); return;
     }
@@ -304,7 +305,7 @@ VIEWS.absen = {
       '<div id="abs-help"></div>' +
       '<button class="btn primary block lg" id="abs-go">' + ic(masuk ? 'camera' : 'pin') + (masuk ? (fOn ? 'Verifikasi Wajah &amp; Absen Masuk' : 'Ambil Foto &amp; Absen Masuk') : (fOn ? 'Verifikasi Wajah &amp; Absen Pulang' : 'Absen Pulang')) + '</button>' +
       '<div style="text-align:center;font-size:12px"><span class="muted">Kendala lokasi atau kamera? </span><button class="link" id="abs-fix">Ajukan koreksi</button></div>' +
-      '<div class="muted" style="text-align:center;font-size:11.5px;padding:0 10px">Waktu server, koordinat, dan foto hanya dicatat saat Anda menekan tombol absen.</div>';
+      '';
     $('#abs-fix').onclick = () => { if (opt) { opt.onCleanup(() => {}); cleanupAbs(); opt.close(); } go('cuti', { tab: 'koreksi' }); };
 
     const refreshLoc = () => {
@@ -323,7 +324,7 @@ VIEWS.absen = {
         camBox.innerHTML = '<div class="ph">' + ic('camera', 'lg') + '<div style="margin-top:8px;font-weight:600">Kamera belum aktif</div><div style="font-size:12px;margin:4px 0 12px;opacity:.9">' + esc(camWhy || 'Aktifkan kamera untuk foto absen.') + '</div>' +
           '<button class="btn primary" id="cam-on" type="button">' + ic('camera', 'sm') + 'Aktifkan Kamera</button><div style="margin-top:10px"><button class="link" id="cam-file" type="button" style="color:#E2E8F0">Pakai kamera bawaan HP</button></div></div>';
         $('#cam-on').onclick = async e => { const b = e.currentTarget; b.disabled = true; camBox.innerHTML = liveHtml; stream = await startCam($('#vid')); if (!stream) showOff(); };
-        $('#cam-file').onclick = () => { useFile = true; camBox.innerHTML = '<div class="ph">' + ic('camera', 'lg') + '<div style="margin-top:8px;font-weight:600">Kamera bawaan HP</div><div style="font-size:12px;margin:4px 0 10px;opacity:.9">Tombol absen akan membuka kamera untuk mengambil selfie.</div><button class="link" id="cam-back" type="button" style="color:#E2E8F0">Coba kamera langsung lagi</button></div>'; $('#cam-back').onclick = () => showOff(); };
+        $('#cam-file').onclick = () => { useFile = true; camBox.innerHTML = '<div class="ph">' + ic('camera', 'lg') + '<div style="margin-top:8px;font-weight:600">Kamera bawaan HP</div><button class="link" id="cam-back" type="button" style="color:#E2E8F0">Coba kamera langsung lagi</button></div>'; $('#cam-back').onclick = () => showOff(); };
       };
       stream = await startCam($('#vid'));
       if (!stream) showOff();
@@ -374,7 +375,7 @@ VIEWS.cuti = {
       const f = $('#form') || document.createElement('div');
       if (tab === 'cuti') {
         const ct = cutiTahunan(), first = meta.jenis[0];
-        f.innerHTML = (ct ? '<div class="banner mint" style="margin-bottom:12px">' + ic('calendar') + '<div><b>Sisa Cuti Tahunan: ' + ct.saldo.sisa + ' Hari</b><div style="font-size:12px;opacity:.85">Akhir pekan &amp; libur nasional tidak memotong saldo</div></div></div>' : '') +
+        f.innerHTML = (ct ? '<div class="banner mint" style="margin-bottom:12px">' + ic('calendar') + '<div><b>Sisa Cuti Tahunan: ' + ct.saldo.sisa + ' Hari</b></div></div>' : '') +
           '<div class="card"><div class="field"><label class="f" for="c-jenis">Jenis Cuti / Izin</label><select class="in" id="c-jenis">' + meta.jenis.map(j => '<option value="' + j.id + '">' + esc(j.nama) + '</option>').join('') + '</select></div>' +
           '<div class="grid2"><div class="field"><label class="f" for="c-mulai">Tanggal Mulai</label><input class="in" type="date" id="c-mulai" value="' + today + '"></div><div class="field"><label class="f" for="c-selesai">Tanggal Selesai</label><input class="in" type="date" id="c-selesai" value="' + today + '"></div></div>' +
           '<div class="grid2" id="c-jam"><div class="field"><label class="f" for="c-jm">Jam Mulai Izin</label><input class="in" type="time" id="c-jm" value="14:00"></div><div class="field"><label class="f" for="c-js">Jam Kembali / Pulang</label><input class="in" type="time" id="c-js" value="17:00"></div></div>' +
@@ -409,7 +410,7 @@ VIEWS.cuti = {
           '<div class="grid2"><div class="field"><label class="f" for="l-jm">Jam Mulai</label><input class="in" type="time" id="l-jm" value="17:00"></div><div class="field"><label class="f" for="l-js">Jam Selesai</label><input class="in" type="time" id="l-js" value="19:00"></div></div>' +
           '<div class="row between" style="background:var(--sand);border-radius:12px;padding:10px 12px;margin-bottom:12px"><span class="muted" style="font-size:12.5px">Estimasi durasi</span><b class="mono" id="l-est">2 jam</b></div>' +
           '<div class="field"><label class="f" for="l-alasan">Alasan Lembur</label><textarea class="in" id="l-alasan" placeholder="Pekerjaan yang diselesaikan"></textarea></div>' +
-          '<button class="btn primary block lg" id="l-send">' + ic('send') + 'Kirim Pengajuan</button><div class="muted" style="text-align:center;font-size:11.5px;margin-top:8px">Hanya lembur yang disetujui yang masuk payroll. Diteruskan ke: <b>' + esc(meta.approver) + '</b></div></div>';
+          '<button class="btn primary block lg" id="l-send">' + ic('send') + 'Kirim Pengajuan</button><div class="muted" style="text-align:center;font-size:11.5px;margin-top:8px">Diteruskan ke: <b>' + esc(meta.approver) + '</b></div></div>';
         const calc = () => { let a = $('#l-jm').value, b = $('#l-js').value; if (!a || !b) return; let m = (+b.slice(0, 2)) * 60 + (+b.slice(3)) - ((+a.slice(0, 2)) * 60 + (+a.slice(3))); if (m <= 0) m += 1440; $('#l-est').textContent = (Math.round(m / 6) / 10) + ' jam'; };
         $('#l-jm').onchange = calc; $('#l-js').onchange = calc; calc();
         $('#l-send').onclick = e => busy(e.currentTarget, async () => {
@@ -486,8 +487,8 @@ VIEWS.profil = {
       '<button class="listrow" id="prof-notif"><span class="grow"><b style="display:block">Notifikasi & Aplikasi</b><span class="muted" style="font-size:12px">Suara notifikasi dan cara memasang aplikasi</span></span>' + ic('chevr') + '</button>' +
       '<div class="card"><div class="status-row"><div class="h-title">Dokumen Saya</div><span class="muted">' + ic('cloud') + '</span></div><div class="col" id="docs" style="gap:8px">' +
       (p.docs.length ? p.docs.map(d => '<div class="docrow"><div class="ic">' + ic('file') + '</div><div class="grow"><div class="nm">' + esc(d.nama) + '</div><div class="sb">' + kb(d.ukuran) + ' · ' + esc(d.jenis) + '</div></div><button class="iconbtn" data-dl="' + d.id + '" aria-label="Unduh">' + ic('download', 'sm') + '</button></div>').join('') : '<div class="empty">Belum ada dokumen.</div>') +
-      '</div></div><div class="muted" style="font-size:12px;padding:0 6px">Ubah alamat, rekening, KTP/NPWP lewat tombol Ubah Data Saya; perubahan berlaku setelah disetujui HR. Untuk dokumen, hubungi HR Admin.</div>' +
-      '<div class="grid2"><button class="btn" id="pw">' + ic('lock', 'sm') + 'Ganti Password</button><button class="btn danger" id="lo">' + ic('logout', 'sm') + 'Keluar</button></div></div>';
+      '</div></div>' +
+      '<div class="grid2"><button class="btn" id="pw">' + ic('lock', 'sm') + 'Ganti Password</button><button class="btn danger" id="lo">' + ic('logout', 'sm') + 'Keluar</button></div>' + pwBy() + '</div>';
     bindBack(el, 'home');
     on(el, 'click', '[data-dl]', b => busy(b, async () => { const f = await api('doc.download', { id: b.dataset.dl }); download(f.name, f.mime, f.data); }));
     $('#lo').onclick = doLogout;
@@ -533,7 +534,7 @@ async function profEditDlg(done) {
     if (f.k === 'alamat') return fldHtml(id, f.label, '<textarea class="in" id="' + id + '" maxlength="300" rows="2">' + esc(v) + '</textarea>');
     return fldHtml(id, f.label, inp(id, v, 'text', 'maxlength="' + f.max + '"' + (f.k === 'ktp' ? ' inputmode="numeric"' : '')));
   };
-  modal({ title: 'Ubah Data Saya', sub: 'Perubahan baru berlaku setelah disetujui HR.', wide: true, sticky: true,
+  modal({ title: 'Ubah Data Saya', wide: true, sticky: true,
     body: (r.pending ? '<div class="tahap atasan" style="margin-bottom:10px">Ada pengajuan yang masih menunggu HR. Mengirim ulang akan menggantikannya.</div>' : '') + '<div class="grid2">' + r.fields.map(row).join('') + '</div>',
     actions: [{ label: 'Batal', onClick: () => true }, { label: 'Kirim ke HR', cls: 'primary', onClick: async m => {
       const data = {}; r.fields.forEach(f => { const e = $('#pe-' + f.k, m.el); if (e) data[f.k] = e.value.trim(); });
@@ -574,7 +575,7 @@ function reqDetail(i) {
 async function renderApprovals(el, desk) {
   let filter = 'semua', mode = store('shr_ap_view') === 'list' ? 'list' : 'card';
   const wrap = desk ? '' : 'm-body';
-  el.innerHTML = (desk ? '<div class="pg-head"><div><h1>Pengajuan</h1><div class="sub">Persetujuan cuti, izin, lembur, dan koreksi absensi seluruh karyawan</div></div></div>' : mHeader('Persetujuan Tim', '', { brand: 'Next One · ' + S.boot.user.peran, badge: '<span class="chip amber" id="ap-badge" style="margin-top:6px"></span>' })) +
+  el.innerHTML = (desk ? '<div class="pg-head"><div><h1>Pengajuan</h1></div></div>' : mHeader('Persetujuan Tim', '', { brand: 'Next One · ' + S.boot.user.peran, badge: '<span class="chip amber" id="ap-badge" style="margin-top:6px"></span>' })) +
     '<div class="' + wrap + '"><div class="ap-bar" style="margin-bottom:' + (desk ? '16px' : '12px') + '"><div class="pills" id="ap-pills"></div><div class="seg vt" id="ap-vt" role="group" aria-label="Tampilan"></div></div><div id="ap-list"></div></div>';
   const cardHtml = i => '<div class="reqcard" data-id="' + i.id + '"><div class="row between" style="align-items:flex-start"><div class="row"><div class="avatar sm">' + esc(i.initials) + '</div><div><b>' + esc(i.nama) + '</b><div class="muted" style="font-size:12px">' + esc(i.jabatan) + '</div></div></div>' + reqChip(i) + '</div>' +
     '<div class="reqbox"><div class="t">' + esc(reqDetail(i)) + '</div>' + tahapInfo(i) + '<div style="display:none"></div><div style="font-size:12.5px;margin-top:4px">' + esc(i.alasan) + '</div>' +

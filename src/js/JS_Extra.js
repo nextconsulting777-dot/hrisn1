@@ -1,3 +1,4 @@
+
 /* ============================ LOGO, NOTIFIKASI SUARA, PASANG APLIKASI ============================ */
 ICONS.bell = '<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/>';
 ICONS.image = '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>';
@@ -29,7 +30,7 @@ function refreshAvatars() {
 }
 function openPhotoDialog(t) {
   const u = t || S.boot.user; let foto = u.foto || '';
-  const m = modal({ title: 'Foto Profil', sub: 'Pilih dari galeri atau ambil foto baru. Foto dipotong potret 3:4 dan dikecilkan otomatis; wajah usahakan di tengah.',
+  const m = modal({ title: 'Foto Profil',
     body: '<div style="display:grid;place-items:center;margin:6px 0 14px"><div id="ph-prev"></div></div><div class="row" style="gap:8px;justify-content:center"><button class="btn" id="ph-pick">' + ic('image', 'sm') + 'Dari Galeri</button><button class="btn" id="ph-cam">' + ic('camera', 'sm') + 'Ambil Foto</button><button class="btn danger" id="ph-del">Hapus Foto</button></div>',
     actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async () => {
       try { const r = await api('profile.foto', t ? { data: foto, id: t.id } : { data: foto }); if (t) { t.done && t.done(); } else { S.boot.user.foto = r.foto; refreshAvatars(); } toast(r.foto ? 'Foto profil tersimpan.' : 'Foto profil dihapus.', 'ok'); return true; }
@@ -202,11 +203,11 @@ function installHtml() {
     : ['Buka tautan ini di Chrome atau Edge.', 'Klik ikon pasang di kanan bilah alamat, atau menu ⋮ lalu “Instal …” / “Simpan dan bagikan > Buat pintasan”.', 'Centang “Buka sebagai jendela” bila ada.'];
   return (deferredInstall ? '<button class="btn primary" id="n-inst">' + ic('download', 'sm') + 'Pasang Aplikasi</button>' : '') +
     '<ol style="margin:8px 0 0 18px;padding:0;font-size:13px;line-height:1.7">' + steps.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol>' +
-    '<div class="muted" style="font-size:11.5px;margin-top:8px">Tautan aplikasi Google Apps Script berjalan di dalam bingkai, jadi tombol pasang otomatis sering tidak muncul. Untuk aplikasi terpasang penuh dengan ikon sendiri, pakai pembungkus <b>NextOne-PWA</b> (lihat README).</div>';
+    '';
 }
 function openNotifSettings() {
   const p = nPrefs(), perm = (window.Notification && Notification.permission) || 'unsupported';
-  const m = modal({ title: 'Notifikasi & Aplikasi', sub: 'Pengaturan ini tersimpan di perangkat ini saja.', wide: true,
+  const m = modal({ title: 'Notifikasi & Aplikasi', wide: true,
     body: '<div class="h-title" style="font-size:14px;margin-bottom:6px">Suara notifikasi</div>' +
       '<label class="check"><input type="checkbox" id="n-on"' + (p.on ? ' checked' : '') + '> Bunyikan suara saat ada pengajuan, pengumuman, atau keputusan baru</label>' +
       '<div class="grid2" style="margin-top:10px"><div class="field"><label class="f" for="n-tone">Nada</label><select class="in" id="n-tone">' + Object.keys(NTONES).map(k => '<option value="' + k + '"' + (p.tone === k ? ' selected' : '') + '>' + NTONES[k][0] + '</option>').join('') + '</select></div>' +
@@ -307,7 +308,7 @@ function faceStatusRefresh() { return api('face.status').then(f => { if (S.boot)
 function openFaceEnroll(done) {
   const need = (S.boot.face && S.boot.face.min) || 3, got = []; let stream = null, fin = false;
   const stop = () => { if (stream) { stream.getTracks().forEach(x => x.stop()); stream = null; } };
-  const m = modal({ title: 'Daftarkan Wajah', sub: 'Dipakai untuk mengenali Anda saat absen. Lepas masker/kacamata gelap, cari cahaya yang cukup, hadap lurus ke kamera.',
+  const m = modal({ title: 'Daftarkan Wajah',
     body: '<div class="cam" id="fe-cam" style="max-width:320px;margin:0 auto"><video id="fe-vid" autoplay playsinline muted></video><div class="face"></div></div><div id="fe-dots" class="row" style="justify-content:center;gap:8px;margin:12px 0 4px"></div><div id="fe-msg" class="muted" style="text-align:center;font-size:12.5px;min-height:18px">Menyiapkan kamera…</div>',
     actions: [{ label: 'Batal', onClick: () => { stop(); return true; } }, { label: 'Ambil Sampel', cls: 'primary', onClick: async () => {
       if (fin) return false;
@@ -348,8 +349,9 @@ function alCard(title, body, act, key, summary, count) {
 const alRow = (l, r, attr) => '<div class="al-row"' + (attr || '') + '><span>' + l + '</span>' + (r ? '<span class="muted">' + r + '</span>' : '') + '</div>';
 /* Baris di bawah kartu: tampilkan lagi / hapus semua yang disembunyikan / pulihkan yang sudah dihapus. */
 function alRestoreInner(n, del) {
-  return (n ? '<button type="button" class="link" data-alrestore>Tampilkan ' + n + ' peringatan yang disembunyikan</button><button type="button" class="link" data-aldelall title="Hapus permanen, tidak muncul lagi">Hapus semua</button>' : '') +
-    (del ? '<button type="button" class="link" data-alundel>Pulihkan ' + del + ' peringatan yang dihapus</button>' : '');
+  const bar = (icon, text, btns) => '<div class="alr"><span class="alr-ic">' + ic(icon, 'sm') + '</span><span class="alr-t">' + text + '</span><span class="alr-b">' + btns + '</span></div>';
+  return (n ? bar('bell', '<b>' + n + '</b> peringatan disembunyikan', '<button type="button" class="btn sm" data-alrestore>Tampilkan</button><button type="button" class="btn sm alr-del" data-aldelall title="Hapus permanen, tidak muncul lagi">Hapus semua</button>') : '') +
+    (del ? bar('history', '<b>' + del + '</b> peringatan dihapus', '<button type="button" class="btn sm" data-alundel>Pulihkan</button>') : '');
 }
 function absAlertHtml(a, forHome) {
   S._alDel = {};

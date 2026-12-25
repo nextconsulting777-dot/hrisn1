@@ -1,3 +1,4 @@
+
 const NUL = {}; /* penampung aman bila elemen sudah tidak ada (callback async setelah pindah halaman) */
 /* =====================================================================
  * JS_Core — ikon, util, panggilan server, router, shell, login.
@@ -13,6 +14,7 @@ const ICONS = {
   pin: '<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>',
   slip: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   checkc: '<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16.2 9.5"/>',
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M17.5 14.6c2.3.3 3.9 2 3.9 4.4"/>',
@@ -122,7 +124,7 @@ const rcClone = r => { try { return structuredClone(r); } catch (e) { return JSO
 const RC_STALE = 180000, RC_STALE_LONG = 6 * 3600 * 1000;
 /* Layar utama dibuka dari data tersimpan (langsung tampil), lalu data terbaru diambil diam-diam dan layar disegarkan bila ada yang berubah. */
 const SWR_NOT = new Set(['att.today']);
-const RCP_OK = new Set(['dash.summary', 'emp.list', 'rec.dash', 'att.list', 'lv.all', 'ktr.list', 'kpi.get', 'sp.list', 'rpt.absen', 'shift.list', 'cal.list', 'ann.admin', 'pub.list', 'lok.list', 'home.sum', 'lv.meta', 'lv.mine', 'lv.approvals', 'ann.list', 'myins.list', 'kn.mine', 'mytr.list', 'att.alerts', 'profile.edit.list', 'profile.edit.count', 'profile.get', 'audit.list', 'lv.approvals']);
+const RCP_OK = new Set(['dash.summary', 'emp.list', 'rec.dash', 'att.list', 'lv.all', 'lv.track', 'ktr.list', 'kpi.get', 'sp.list', 'rpt.absen', 'shift.list', 'cal.list', 'ann.admin', 'pub.list', 'lok.list', 'home.sum', 'lv.meta', 'lv.mine', 'lv.approvals', 'ann.list', 'myins.list', 'kn.mine', 'mytr.list', 'att.alerts', 'profile.edit.list', 'profile.edit.count', 'profile.get', 'audit.list', 'lv.approvals']);
 let rcpT = 0;
 function rcDirty() { if (!rcpT) rcpT = setTimeout(() => { rcpT = 0; rcSave(); }, 2000); }
 addEventListener('pagehide', () => { try { rcSave(); } catch (e) { /* abaikan */ } });
@@ -427,7 +429,7 @@ function prefetchIdle() {
     hid = 0;
   });
 }
-const NAV_MODUL = { rec: 'rekrutmen', ktr: 'kontrak', ktrDet: 'kontrak', kpi: 'kpi', sp: 'sp', att: 'absensi', ba: 'berita_acara', baAdm: 'berita_acara', req: 'cuti', lembur: 'cuti', pay: 'payroll', lap: 'laporan', audit: 'laporan', jadwal: 'jadwal', absen: 'absensi', cuti: 'cuti', approvals: 'cuti', slip: 'payroll', piutang: 'piutang', jenisCuti: 'cuti', tarifLembur: 'cuti', izinJam: 'cuti', faceAdmin: 'wajah', rpt: 'laporan', instruksi: 'instruksi', instruksiAdm: 'instruksi', training: 'training', kpiSaya: 'kpisaya', trainSaya: 'trainsaya', kpiForm: 'kpisaya', kpiFormD: 'kpisaya', kpiAdm: 'kpisaya' };
+const NAV_MODUL = { ajuan: 'cuti', rec: 'rekrutmen', ktr: 'kontrak', ktrDet: 'kontrak', kpi: 'kpi', sp: 'sp', att: 'absensi', ba: 'berita_acara', baAdm: 'berita_acara', req: 'cuti', lembur: 'cuti', pay: 'payroll', lap: 'laporan', audit: 'laporan', jadwal: 'jadwal', absen: 'absensi', cuti: 'cuti', approvals: 'cuti', slip: 'payroll', piutang: 'piutang', jenisCuti: 'cuti', tarifLembur: 'cuti', izinJam: 'cuti', faceAdmin: 'wajah', rpt: 'laporan', instruksi: 'instruksi', instruksiAdm: 'instruksi', training: 'training', kpiSaya: 'kpisaya', trainSaya: 'trainsaya', kpiForm: 'kpisaya', kpiFormD: 'kpisaya', kpiAdm: 'kpisaya' };
 const modulOk = name => { const k = NAV_MODUL[name]; if (!k) return true; const m = S.boot && S.boot.modul; return !m || m.indexOf(k) >= 0; };
 function navItems() {
   const u = S.boot.user;
@@ -461,17 +463,17 @@ function navItems() {
   const mob = u.canApprove ? [['home', 'home', 'Beranda'], ['absen', 'pin', 'Absen'], ['approvals', 'checkc', 'Persetujuan', S.pending], ['team', 'users', 'Tim Saya'], ['slip', 'slip', 'Slip']] : [['home', 'home', 'Beranda'], ['absen', 'pin', 'Absen'], ['cuti', 'calendar', 'Cuti'], ['slip', 'slip', 'Slip']];
   return mob.filter(x => modulOk(x[0]));
 }
-const NAV_ALIAS = { profil: 'home', ann: 'home', empDetail: 'emp', empImport: 'emp', src: 'emp', quota: 'req', spNew: 'sp', kpiFormD: 'kpiAdm', ktrDet: 'ktr' };
+const NAV_ALIAS = { ajuan: 'req', profil: 'home', ann: 'home', empDetail: 'emp', empImport: 'emp', src: 'emp', quota: 'req', spNew: 'sp', kpiFormD: 'kpiAdm', ktrDet: 'ktr' };
 function renderShell() {
   const u = S.boot.user, root = $('#root'), items = navItems();
   const ro = S.boot.lisensi && !S.boot.lisensi.writable ? '<div class="roflag">Mode baca saja: ' + esc(S.boot.lisensi.catatan || 'lisensi tidak aktif') + '</div>' : '';
   document.body.classList.toggle('has-m', S.shell === 'm' && !S.ed);
   if (S.shell === 'd') {
-    root.innerHTML = '<div class="d-top"><button class="iconbtn" id="burger" aria-label="Menu">' + ic('menu') + '</button>' + wm('inline') + '</div>' +
+    root.innerHTML = '<div class="d-top"><button class="iconbtn" id="burger" aria-label="Menu">' + ic('menu') + '</button><div class="brandmini"><i' + brandCls() + '>' + brandMark() + '</i>' + wm('inline') + '</div></div>' +
       '<div class="d-app"><aside class="side"><div class="brand"><i' + brandCls() + '>' + brandMark() + '</i><div>' + wm() + '<small>' + esc(S.boot.cfg.nama_perusahaan) + '</small></div><button class="side-close" id="side-close" type="button" aria-label="Tutup menu">' + ic('back') + '</button></div>' +
       '<nav id="nav">' + items.map(navBtn).join('') + '</nav>' +
       '<div class="me" id="me-ph" style="cursor:pointer" title="Ubah foto profil">' + avatarHtml('sm', u.initials, u.foto) + '<div class="grow"><b style="font-size:13px;display:block">' + esc(u.nama) + '</b><small class="muted">' + esc(u.peran) + '</small></div></div>' +
-      '<button class="navi" id="to-notif" style="margin-top:8px">' + ic('bell') + 'Notifikasi & Aplikasi</button>' + (u.isVendor ? '' : '<button class="navi" id="to-emp">' + ic('user') + 'Tampilan karyawan</button>') + '<button class="navi" id="do-logout">' + ic('logout') + 'Keluar</button></aside>' +
+      '<button class="navi" id="to-notif" style="margin-top:8px">' + ic('bell') + 'Notifikasi & Aplikasi</button>' + (u.isVendor ? '' : '<button class="navi" id="to-emp">' + ic('user') + 'Tampilan karyawan</button>') + '<button class="navi" id="do-logout">' + ic('logout') + 'Keluar</button>' + pwBy() + '</aside>' +
       '<main class="d-main">' + ro + '<div id="view"></div></main></div>';
     $('#burger').onclick = () => $('.side').classList.toggle('open');
     $('#side-close').onclick = () => $('.side').classList.remove('open');
@@ -479,11 +481,11 @@ function renderShell() {
     $('#to-notif').onclick = openNotifSettings;
     $('#me-ph').onclick = openPhotoDialog;
   } else if (S.ed) {
-    root.innerHTML = '<div class="d-top"><button class="iconbtn" id="burger" aria-label="Menu">' + ic('menu') + '</button>' + wm('inline') + '</div>' +
+    root.innerHTML = '<div class="d-top"><button class="iconbtn" id="burger" aria-label="Menu">' + ic('menu') + '</button><div class="brandmini"><i' + brandCls() + '>' + brandMark() + '</i>' + wm('inline') + '</div></div>' +
       '<div class="d-app e-app"><aside class="side"><div class="brand"><i' + brandCls() + '>' + brandMark() + '</i><div>' + wm() + '<small>' + esc(S.boot.cfg.nama_perusahaan) + '</small></div><button class="side-close" id="side-close" type="button" aria-label="Tutup menu">' + ic('back') + '</button></div>' +
       '<nav id="nav">' + items.map(navBtn).join('') + '</nav>' +
       '<div class="me" id="me-ph" style="cursor:pointer" title="Ubah foto profil">' + avatarHtml('sm', u.initials, u.foto) + '<div class="grow"><b style="font-size:13px;display:block">' + esc(u.nama) + '</b><small class="muted">' + esc(u.jabatan || u.peran) + '</small></div></div>' +
-      '<button class="navi" id="to-notif" style="margin-top:8px">' + ic('bell') + 'Notifikasi & Aplikasi</button>' + (u.isAdmin ? '<button class="navi" id="to-hr">' + ic('users') + 'Tampilan HR</button>' : '') + '<button class="navi" id="do-logout">' + ic('logout') + 'Keluar</button></aside>' +
+      '<button class="navi" id="to-notif" style="margin-top:8px">' + ic('bell') + 'Notifikasi & Aplikasi</button>' + (u.isAdmin ? '<button class="navi" id="to-hr">' + ic('users') + 'Tampilan HR</button>' : '') + '<button class="navi" id="do-logout">' + ic('logout') + 'Keluar</button>' + pwBy() + '</aside>' +
       '<main class="d-main e-main">' + ro + '<div id="view"></div></main></div>';
     $('#burger').onclick = () => $('.side').classList.toggle('open');
     $('#side-close').onclick = () => $('.side').classList.remove('open');
@@ -502,6 +504,7 @@ function renderShell() {
   if (!S.idleDone) { S.idleDone = true; prefetchIdle(); }
 }
 /** Logotype merek: "next" tebal + "ONE" kecil renggang, satu baris. mode 'stack' (atas-bawah) atau 'inline'. */
+const pwBy = () => '<div class="pw-by"><span>Powered by</span><img src="' + NO_LOGO + '" alt="Next One"></div>';
 const wm = mode => '<img class="wm-img' + (mode === 'inline' ? ' inl' : '') + '" src="' + NO_LOGO + '" alt="Next One">';
 const wmText = t => String(t).indexOf('Next One') === 0 ? wm('inline') + esc(String(t).slice(8)) : esc(t);
 function navOpen_(key) { S.navOpen = S.navOpen || {}; return !!S.navOpen[key]; }
@@ -550,7 +553,7 @@ function showLogin(msg, denied) {
     '<button type="button" class="lg-ic" id="lg-g" data-tip="Gmail" aria-label="Masuk dengan Gmail"><svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg></button>' +
     '<button type="button" class="lg-ic" id="lg-m" data-tip="Email lain (email PT / non-Gmail)" aria-label="Masuk dengan email"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg></button>' +
     '</div></div>' +
-    '<div class="lg-by"><span>by</span><img src="' + NO_LOGO + '" alt="Next One"></div>' +
+    '<div class="lg-by"><span>Powered by</span><img src="' + NO_LOGO + '" alt="Next One"></div>' +
     '</div></div>';
   loadLoginBrand();
   $('#lg-m').onclick = () => emailLogin();
