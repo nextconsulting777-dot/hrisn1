@@ -1,4 +1,3 @@
-
 /* =====================================================================
  * JS_Admin2 — layar HR lanjutan (bagian 1):
  * dashboard HR, pengajuan, lembur, kuota cuti, monitoring absensi, rekrutmen, kontrak
@@ -506,4 +505,3 @@ VIEWS.profilEdit = {
     });
   }
 };
-

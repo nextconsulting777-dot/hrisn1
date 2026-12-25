@@ -1,4 +1,3 @@
-
 /* =====================================================================
  * JS_Fitur — Piutang Karyawan, Jenis Cuti, Tarif Lembur, Izin Terlambat & Pulang Cepat, Face Recognition (admin).
  * ===================================================================== */
@@ -150,7 +149,7 @@ VIEWS.faceAdmin = {
     const r = await apiRetry('fa.list', {}); const isSuper = S.boot.user.isSuper;
     const draw = () => {
       const q = st.q.toLowerCase(), rows = r.items.filter(x => (st.f === 'semua' || (st.f === 'sudah') === x.terdaftar) && (!q || (x.nama + ' ' + x.nik).toLowerCase().indexOf(q) >= 0));
-      ($('#fa-body', el)||NUL).innerHTML = tblWrap([['Karyawan'], ['Status Wajah'], ['Sampel', 'r'], ['Diperbarui'], ['', 'r']], rows.map(x => '<tr><td>' + personCell(x) + '</td><td>' + (x.terdaftar ? '<span class="chip mint">Terdaftar</span>' : '<span class="chip amber">Belum</span>') + '</td><td class="mono r">' + (x.jumlah || '—') + '</td><td class="muted">' + (x.diperbarui ? fmtStamp(x.diperbarui) : '—') + '</td><td class="r">' + (x.terdaftar ? '<button class="btn sm" data-rs="' + esc(x.id) + '">Reset</button>' : '') + '</td></tr>').join('') || emptyRow(5, 'Tidak ada karyawan.'));
+      ($('#fa-body', el)||NUL).innerHTML = tblWrap([['Karyawan'], ['Status Wajah'], ['Sampel', 'r'], ['Diperbarui'], ['', 'r']], rows.map(x => '<tr><td>' + personCell(x) + '</td><td>' + (x.terdaftar ? '<span class="chip mint">Terdaftar</span>' : '<span class="chip amber">Belum</span>') + '</td><td class="mono r">' + (x.jumlah || '—') + '</td><td class="muted">' + (x.diperbarui ? fmtStamp(x.diperbarui) : '—') + '</td><td class="r">' + (x.terdaftar ? '<button class="btn sm" data-fv="' + esc(x.id) + '">Lihat</button> <button class="btn sm" data-rs="' + esc(x.id) + '">Reset</button>' : '') + '</td></tr>').join('') || emptyRow(5, 'Tidak ada karyawan.'));
     };
     el.innerHTML = dHead('Face Recognition', 'Verifikasi wajah saat absen. Karyawan mendaftarkan wajahnya sendiri dari menu Profil', '') +
       (r.tersedia ? '' : '<div class="banner" style="margin-bottom:14px">' + ic('shield') + '<span>Fitur pengenalan wajah tidak termasuk dalam paket lisensi Anda.</span></div>') +
@@ -161,6 +160,7 @@ VIEWS.faceAdmin = {
     draw();
     el.addEventListener('input', e => { if (e.target.id === 'q') { st.q = e.target.value; draw(); } });
     on(el, 'click', '[data-ff]', b => { st.f = b.dataset.ff; $$('[data-ff]', el).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+    on(el, 'click', '[data-fv]', b => { const x = r.items.find(i => i.id === b.dataset.fv); faceViewDlg(x.id, x.nama); });
     on(el, 'click', '[data-rs]', async b => { const x = r.items.find(i => i.id === b.dataset.rs); if (!await confirmDlg('Reset data wajah?', 'Data wajah ' + esc(x.nama) + ' dihapus; karyawan harus mendaftar ulang.', 'Reset', true)) return; busy(b, async () => { await api('face.reset', { id: x.id }); toast('Data wajah direset.', 'ok'); go('faceAdmin'); }); });
     on(el, 'click', '#fa-save', b => busy(b, async () => { try { await api('fa.save', { aktif: $('#fa-on').checked, batas: +$('#fa-thr').value }); toast('Pengaturan wajah tersimpan.', 'ok'); go('faceAdmin'); } catch (e) { toast(e.message, 'err'); } }));
   }
@@ -756,4 +756,3 @@ function remInit() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) remCheck(); });
   REM.timer = setTimeout(remLoop, 5000);
 }
-

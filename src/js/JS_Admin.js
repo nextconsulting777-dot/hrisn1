@@ -1,4 +1,3 @@
-
 /* =====================================================================
  * JS_Admin — layar desktop HR / Super Admin
  * dash, emp, empDetail, att, req, pay, set, audit
@@ -32,7 +31,15 @@ function passwordDlg(e, pw, hasil, title) {
   on(m.el, 'click', '[data-send]', b => busy(b, async () => { try { $('#pw-status', m.el).innerHTML = status(await api('emp.sendPassword', { id: e.id, password: pw, kirim: b.dataset.send })); } catch (er) { if (er.code !== 'LOGIN') toast(er.message, 'err'); } }));
 }
 
+/* Tombol pendukung di judul halaman tampil sebagai ikon (nama muncul saat disorot). */
+function iconize(html) {
+  if (!html) return html;
+  const t = document.createElement('template'); t.innerHTML = html;
+  t.content.querySelectorAll('button.btn:not(.primary):not(.teal),a.btn:not(.primary):not(.teal)').forEach(b => { const n = b.textContent.trim(); if (!n || !b.querySelector('svg')) return; b.classList.add('ico'); b.title = n; b.setAttribute('aria-label', n); });
+  return t.innerHTML;
+}
 function dHead(title, sub, right, badge) {
+  right = iconize(right);
   return '<div class="pg-head"><div><h1>' + esc(title) + (badge || '') + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div class="row" style="gap:10px;flex-wrap:wrap">' + (right || '') + '</div></div>';
 }
 function pagerHtml(page, size, total, label) {
@@ -56,7 +63,7 @@ VIEWS.dash = {
     const pay = d.payroll;
     const ev = (d.events || []).map(x => '<div class="listrow"' + (x.id ? ' data-emp="' + esc(x.id) + '" title="Buka profil ' + esc(x.nama) + '"' : '') + ' style="cursor:pointer;display:flex;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--sand);border-radius:12px;margin-bottom:8px;font-size:13px"><span><b>' + esc(x.nama) + '</b> · ' + esc(x.jabatan) + '</span><span class="chip ' + (x.jenis === 'Ulang tahun' ? 'peach' : 'amber') + '">' + esc(x.jenis) + ' (' + esc(fmtDM(x.tgl)) + ')</span></div>').join('') || '<div class="empty">Tidak ada agenda dalam 30 hari ke depan.</div>';
     const au = d.audit ? (d.audit.length ? d.audit.map(a => '<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line2);font-size:13px"><div><b>' + esc(a.aksi) + '</b><div class="muted" style="font-size:11.5px">' + esc(a.pengguna) + '</div></div><span class="muted mono" style="font-size:11.5px;white-space:nowrap">' + esc(a.waktu) + '</span></div>').join('') : '<div class="empty">Belum ada aktivitas.</div>') : '';
-    el.innerHTML = dHead('Dashboard Eksekutif', esc(fmtDateLong(d.tanggal)) + ' · Ringkasan SDM &amp; keamanan sistem', lic) +
+    el.innerHTML = heroBanner('Halo, ' + S.boot.user.nama, fmtDateLong(d.tanggal)) + dHead('Dashboard Eksekutif', esc(fmtDateLong(d.tanggal)) + ' · Ringkasan SDM &amp; keamanan sistem', lic) +
       '<div id="abs-alert"></div>' +
       '<div class="grid4">' +
       stat('Karyawan Aktif', 'users', d.aktifTotal != null ? d.aktifTotal : r.aktif, 'Per hari ini') +
@@ -221,7 +228,7 @@ VIEWS.empDetail = {
     const kv = (k, v, mono) => '<div><div class="k">' + k + '</div><div class="v ' + (mono ? 'mono' : '') + '">' + (v ? (v === 'Belum terdaftar' ? '<span style="color:#dc2626;font-weight:600">' + esc(v) + '</span>' : esc(v)) : '-') + '</div></div>';
     const tot = (e.komponen || []).filter(k => k.jenis === 'pendapatan' && k.tetap && !k.sekali).reduce((s, k) => s + k.nominal, 0);
     const rb = (id, icn, lbl, cls) => '<button class="rbtn ' + (cls || '') + '" id="' + id + '" type="button" title="' + lbl + '" aria-label="' + lbl + '">' + ic(icn) + '<span class="lbl">' + lbl + '</span></button>';
-    const aksi = rb('d-edit', 'edit', 'Edit data', 'edit') + (e.aktif ? (e.wajah === true ? rb('d-face', 'camera', 'Reset wajah') : '') + rb('d-reset', 'lock', 'Reset password') + rb('d-off', 'logout', 'Nonaktifkan', 'danger') : rb('d-on', 'refresh', 'Aktifkan kembali', 'edit show'));
+    const aksi = rb('d-edit', 'edit', 'Edit data', 'edit') + (e.aktif ? (e.wajah === true ? rb('d-see', 'eye', 'Lihat wajah') + rb('d-face', 'camera', 'Reset wajah') : '') + rb('d-reset', 'lock', 'Reset password') + rb('d-off', 'logout', 'Nonaktifkan', 'danger') : rb('d-on', 'refresh', 'Aktifkan kembali', 'edit show'));
     const spTone = st => st === 'Aktif' ? 'red' : st === 'Belum TTD' ? 'amber' : '';
     const spHtml = (e.sp && e.sp.length) ? '<section class="sec"><h3 class="sec-h"><span class="si">' + ic('warn', 'sm') + '</span>Riwayat Surat Peringatan &amp; Pembinaan <span class="muted" style="font-weight:400;font-size:12px">· ' + e.sp.length + ' tercatat</span></h3>' + e.sp.map(x => '<button class="sprow" data-sppdf="' + esc(x.id) + '" title="Buka dokumen"><div class="row between" style="gap:8px"><span class="row" style="gap:8px"><span class="chip ' + (x.tingkat === 'Pembinaan' ? '' : x.tingkat === 'SP1' ? 'amber' : 'red') + '">' + esc(x.tingkat) + '</span><b style="font-size:13px">' + esc(x.nomor) + '</b></span><span class="chip ' + spTone(x.status) + '">' + esc(x.status) + '</span></div><div class="muted" style="font-size:12px;margin-top:6px">' + fmtDate(x.tgl_terbit) + (x.berlaku_sampai ? ' s/d ' + fmtDate(x.berlaku_sampai) : '') + (x.kategori ? ' · ' + esc(x.kategori) : '') + '</div>' + (x.uraian ? '<div style="font-size:12.5px;margin-top:4px;line-height:1.45">' + esc(x.uraian) + '</div>' : '') + '</button>').join('') + '</section>' : '';
     const docs = e.docs.length ? e.docs.map(d => '<div class="docrow" style="margin-bottom:8px"><div class="ic">' + ic('file') + '</div><div class="grow"><div class="nm">' + esc(d.nama) + '</div><div class="sb">' + esc(d.jenis) + ' · ' + esc(kb(d.ukuran)) + ' · ' + fmtDate(d.tgl) + '</div></div><button class="iconbtn" data-doc="' + esc(d.id) + '" aria-label="Unduh">' + ic('ext') + '</button></div>').join('') : '<div class="empty">Belum ada dokumen.</div>';
@@ -308,6 +315,13 @@ VIEWS.empDetail = {
       try { await api('emp.reactivate', { id: e.id }); toast('Karyawan diaktifkan kembali.', 'ok'); go('empDetail', { id: e.id }); } catch (er) { if (er.code !== 'LOGIN') toast(limitErr(er), 'err'); }
     });
     on(el, 'click', '#d-reset', () => resetPwDlg(e));
+    on(el, 'click', '#d-see', () => faceViewDlg(e.id, e.nama));
+    if (S.boot.user.isAdmin && e.aktif && e.lokasiOpts) {
+      const sec = document.createElement('div'); sec.className = 'card abs-set';
+      sec.innerHTML = '<h3 class="h-title">Pengaturan Absensi</h3><div class="abs-row"><div class="field"><label class="f" for="d-lok">Lokasi absen</label><select class="in" id="d-lok">' + e.lokasiOpts.map(l => '<option value="' + esc(l.id) + '"' + (l.id === e.lokasi_id ? ' selected' : '') + '>' + esc(l.nama) + '</option>').join('') + '</select></div><label class="sw-row"><span>Boleh absen WFA / WFH</span><input type="checkbox" class="sw" id="d-wfa"' + (e.absen_luar ? ' checked' : '') + '></label></div>';
+      const head = el.children[1]; if (head) head.after(sec); else el.appendChild(sec);
+      sec.addEventListener('change', async () => { try { const r = await api('emp.setAbsen', { id: e.id, lokasi_id: $('#d-lok', sec).value, absen_luar: $('#d-wfa', sec).checked }); Object.assign(e, r); toast('Pengaturan absensi disimpan.', 'ok'); } catch (er) { if (er.code !== 'LOGIN') toast(er.message, 'err'); } });
+    }
     on(el, 'click', '[data-sppdf]', b => busy(b, async () => saveFile(await api('sp.pdf', { id: b.dataset.sppdf }))));
     on(el, 'click', '[data-doc]', b => busy(b, async () => { const f = await api('doc.download', { id: b.dataset.doc }); if (f.url) window.open(f.url, '_blank', 'noopener'); else download(f.name, f.mime, f.data); }));
     on(el, 'click', '#d-up', async () => {
@@ -433,6 +447,11 @@ VIEWS.set = {
     const d = await apiRetry('set.get'); const c = d.cfg, pr = d.params, L = d.lisensi;
     const f = (k, lb, v, ex) => '<div class="field"><label class="f">' + lb + '</label><input class="in" data-c="' + k + '" value="' + esc(v) + '" ' + (ex || '') + '></div>';
     const pf = (k, lb, v) => '<div class="tile"><div class="lb">' + lb + '</div><input class="in mono" data-p="' + k + '" inputmode="decimal" value="' + esc(v) + '" style="margin-top:6px"></div>';
+    const ART = { login: ['Gambar Login', '1344 × 756 px (melebar 16:9). Objek utama di sisi kanan.'], header: ['Gambar Header Karyawan', '1600 × 420 px (melebar). Objek utama di kanan atau tengah, tulisan ada di kiri.'] };
+    const artCard = j => { const k = artKind(j), badge = k === 'own' ? 'Gambar perusahaan' : k === 'none' ? 'Tanpa gambar' : 'Bawaan';
+      return kartu(ART[j][0], '<div class="art-prev ap-' + j + '">' + (k === 'none' ? '<span>Tanpa gambar</span>' : '<img alt="" src="' + esc(artSrc(j)) + '">') + '</div>' +
+        '<div class="art-info">' + ic('image', 'sm') + '<span>Ukuran: <b>' + ART[j][1].split('.')[0] + '</b>.' + ART[j][1].slice(ART[j][1].indexOf('.') + 1) + ' JPG, PNG, atau WebP; diperkecil otomatis.</span></div>' +
+        '<div class="art-acts"><button type="button" class="btn primary" data-art-up="' + j + '">' + ic('upload', 'sm') + 'Unggah gambar</button><button type="button" class="btn" data-art-set="' + j + '" data-v=""' + (k === 'def' ? ' disabled' : '') + '>Pakai bawaan</button><button type="button" class="btn danger" data-art-set="' + j + '" data-v="none"' + (k === 'none' ? ' disabled' : '') + '>Hapus</button></div>', '<span class="chip">' + badge + '</span>'); };
     const sw = (k, label, on_) => '<label class="sw-row"><span>' + label + '</span><input type="checkbox" class="sw" data-c="' + k + '"' + (on_ ? ' checked' : '') + '></label>';
     const sl = (k, label, val, opts) => '<div class="field"><label class="f">' + label + '</label><select class="in" data-c="' + k + '">' + opts.map(o => '<option value="' + o[0] + '"' + (String(val) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
     const kartu = (judul, isi, extra) => '<section class="card set-card"><header><h3 class="h-title">' + judul + '</h3>' + (extra || '') + '</header>' + isi + '</section>';
@@ -440,7 +459,7 @@ VIEWS.set = {
     const adaWajah = !(L.fitur && L.fitur.indexOf('wajah') < 0);
     const bpjs = '<div class="rate-tbl"><div class="rh"></div><div class="rh">Karyawan (%)</div><div class="rh">Perusahaan (%)</div>' +
       [['BPJS Kesehatan', 'bpjs_kes_k', 'bpjs_kes_p'], ['BPJS TK · JHT', 'jht_k', 'jht_p'], ['BPJS TK · JP', 'jp_k', 'jp_p']].map(r => '<div class="rl">' + r[0] + '</div>' + r.slice(1).map(k => '<input class="in mono" data-p="' + k + '" inputmode="decimal" aria-label="' + r[0] + '" value="' + esc(pr[k]) + '">').join('')).join('') + '</div>';
-    const TABS = [['perusahaan', 'Perusahaan'], ['absensi', 'Absensi & Cuti'], ['payroll', 'Payroll'], ['notif', 'Notifikasi'], ['sistem', 'Lisensi & Sistem']];
+    const TABS = [['perusahaan', 'Perusahaan'], ['absensi', 'Absensi & Cuti'], ['payroll', 'Payroll'], ['notif', 'Notifikasi'], ['gambar', 'Gambar'], ['sistem', 'Lisensi & Sistem']];
     const panel = (id, isi) => '<div class="set-panel" data-panel="' + id + '"' + (id === 'perusahaan' ? '' : ' hidden') + '>' + isi + '</div>';
     el.innerHTML = '<div class="set-page">' + dHead('Pengaturan', '', '<button class="btn primary" id="s-save">' + ic('check') + 'Simpan Perubahan</button>') +
       '<div class="set-tabs" role="tablist">' + TABS.map((t, i) => '<button type="button" role="tab" data-tab="' + t[0] + '"' + (i ? '' : ' class="on"') + '>' + t[1] + '</button>').join('') + '</div>' +
@@ -454,7 +473,8 @@ VIEWS.set = {
       panel('payroll',
         kartu('Iuran BPJS', bpjs) +
         kartu('PPh 21', '<div class="grid2">' + sl('pph_metode', 'Metode', c.pph_metode, [['TER', 'TER bulanan + penyesuaian akhir tahun']]) + '</div>')) +
-      panel('notif', kartu('Email', sw('email_keputusan', 'Email karyawan saat pengajuan disetujui / ditolak', c.email_keputusan))) +
+      panel('notif', kartu('Email', sw('email_keputusan', 'Email karyawan saat pengajuan disetujui / ditolak', c.email_keputusan) + '<div style="margin-top:14px">' + f('app_url', 'Alamat aplikasi untuk tautan email (GitHub Pages)', c.app_url || (window.NEXTONE_API ? location.origin + location.pathname : ''), 'placeholder="https://nama.github.io/nextone/"') + '</div>')) +
+      panel('gambar', ['login', 'header'].map(j => '<div data-art="' + j + '">' + artCard(j) + '</div>').join('')) +
       panel('sistem',
         kartu('Lisensi', kv([['Paket', esc((L.paket || (L.mode === 'percobaan' ? 'Masa percobaan' : 'Belum diketahui')) + (L.maks && L.paket ? ' (maks. ' + L.maks + ' karyawan)' : ''))], ['Kunci', esc(L.kunci || '-')], ['Berlaku', esc(L.sampai ? 'Aktif s/d ' + fmtDate(L.sampai) : (L.mode === 'aktif' ? 'Aktif selamanya' : '-'))], ['Fitur', esc(L.fitur ? L.fitur.length + ' fitur: ' + L.fitur.join(', ') : 'Semua fitur')], ['Validasi terakhir', esc(L.validasi ? fmtStamp(L.validasi) : '-')]]) +
           (L.catatan ? '<div class="banner" style="margin-top:12px">' + esc(L.catatan) + '</div>' : '') +
@@ -465,6 +485,10 @@ VIEWS.set = {
       '</div>';
 
     on(el, 'click', '.set-tabs [data-tab]', b => { $$('.set-tabs [data-tab]', el).forEach(x => x.classList.toggle('on', x === b)); $$('[data-panel]', el).forEach(x => { x.hidden = x.dataset.panel !== b.dataset.tab; }); if (map) setTimeout(() => map && map.invalidateSize(), 50); });
+    const artRedraw = j => { const box = $('[data-art="' + j + '"]', el); if (box) box.innerHTML = artCard(j); };
+    ['login', 'header'].forEach(async j => { const v = j === 'header' ? (S.boot.cfg.banner_v || '') : null; try { const d = await api('art.get', { jenis: j }); if (d.gambar) store('shr_art_' + j, JSON.stringify({ v: d.v, img: d.gambar }), true); if (j === 'header') S.boot.cfg.banner_v = d.v; else { window.__BRAND__ = window.__BRAND__ || {}; window.__BRAND__.loginV = d.v; store('shr_loginv', d.v || null, true); } artRedraw(j); } catch (e) { /* pakai yang tersimpan */ } });
+    on(el, 'click', '[data-art-up]', b => { const j = b.dataset.artUp, f = document.createElement('input'); f.type = 'file'; f.accept = 'image/jpeg,image/png,image/webp'; f.onchange = () => { if (f.files[0]) busy(b, async () => { try { await saveArt(j, await artFromFile(f.files[0], j)); artRedraw(j); toast('Gambar disimpan.', 'ok'); } catch (e) { if (e.code !== 'LOGIN') toast(e.message, 'err'); } }); }; f.click(); });
+    on(el, 'click', '[data-art-set]', async b => { const j = b.dataset.artSet, v = b.dataset.v; if (v === 'none' && !await confirmDlg('Hapus gambar?', 'Tampil tanpa gambar. Bisa diunggah lagi kapan saja.', 'Hapus', true)) return; busy(b, async () => { try { await saveArt(j, v); artRedraw(j); toast(v ? 'Gambar dihapus.' : 'Kembali ke gambar bawaan.', 'ok'); } catch (e) { if (e.code !== 'LOGIN') toast(e.message, 'err'); } }); });
     /* peta */
     const coord = () => { const m = String($('#s-coord', el).value).split(/[,;\s]+/).map(Number); return m.length >= 2 && isFinite(m[0]) && isFinite(m[1]) && Math.abs(m[0]) <= 90 && Math.abs(m[1]) <= 180 ? [m[0], m[1]] : null; };
     const rad = () => Math.max(10, Number($('[data-c="radius"]', el).value) || 100);
@@ -518,4 +542,3 @@ VIEWS.audit = {
     on(el, 'click', '[data-pg]', b => { st.page += +b.dataset.pg; safe(); });
   }
 };
-

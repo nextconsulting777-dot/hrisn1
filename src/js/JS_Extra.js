@@ -1,4 +1,3 @@
-
 /* ============================ LOGO, NOTIFIKASI SUARA, PASANG APLIKASI ============================ */
 ICONS.bell = '<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/>';
 ICONS.image = '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>';
@@ -87,18 +86,51 @@ function applyBrand() {
   document.querySelectorAll('.side .brand i, .brandmini i, .login .logo-sq').forEach(n => { n.innerHTML = brandMark(); n.classList.toggle('has-img', !!l); }); { const hw = document.querySelector('.login .lg-wm'); if (hw) hw.style.display = l ? 'none' : ''; }
   try { let k = document.querySelector('link[rel~=icon]'); if (l) { if (!k) { k = document.createElement('link'); k.rel = 'icon'; document.head.appendChild(k); } k.href = l; } } catch (e) { /* abaikan */ }
 }
-async function loadLoginBrand() {
-  const B = window.__BRAND__; if (B && 'logo' in B) { const co = $('#lg-co'); if (co && B.nama) co.textContent = B.nama; if (B.logo) store('shr_logo', B.logo, true); else store('shr_logo', null); const sq = $('.login .logo-sq'); if (sq) { sq.innerHTML = brandMark(); sq.classList.toggle('has-img', !!B.logo); } const hw = $('.login .lg-wm'); if (hw) hw.style.display = B.logo ? 'none' : ''; return; }
-  try { const b = await api('brand.pub'); window.__GCID__ = b.googleClientId || ''; const co = $('#lg-co'); if (co && b.nama) co.textContent = b.nama; if (b.logo) store('shr_logo', b.logo, true); else store('shr_logo', null); const sq = $('.login .logo-sq'); if (sq) { sq.innerHTML = brandMark(); sq.classList.toggle('has-img', !!b.logo); } const hw = $('.login .lg-wm'); if (hw) hw.style.display = b.logo ? 'none' : ''; } catch (e) { /* abaikan */ }
+/* ---------- lihat wajah terdaftar (HR / Super Admin) ---------- */
+function faceViewDlg(id, nama) {
+  const box = (lb, src, kosong) => '<figure class="fv"><div>' + (src ? '<img alt="" src="' + esc(src) + '">' : '<span>' + kosong + '</span>') + '</div><figcaption>' + lb + '</figcaption></figure>';
+  const m = modal({ title: 'Wajah ' + (nama || ''), body: '<div id="fv-b">' + loadingHtml(2) + '</div>', actions: [{ label: 'Tutup', cls: 'primary' }] });
+  api('face.photo', { id }).then(d => { ($('#fv-b', m.el) || NUL).innerHTML = '<div class="fv-row">' + box('Saat pendaftaran', d.foto, d.terdaftar ? 'Belum ada foto. Reset lalu daftar ulang.' : 'Belum terdaftar') + box(d.selfie ? 'Selfie absen ' + fmtDate(d.selfie.tanggal) : 'Selfie absen terakhir', d.selfie ? 'data:' + d.selfie.mime + ';base64,' + d.selfie.data : '', 'Belum ada selfie') + '</div>'; })
+    .catch(e => { ($('#fv-b', m.el) || NUL).innerHTML = '<div class="banner red">' + esc(e.message) + '</div>'; });
 }
 
+async function loadLoginBrand() {
+  const B = window.__BRAND__; if (B && 'logo' in B) { loadArt('login'); const co = $('#lg-co'); if (co && B.nama) co.textContent = B.nama; if (B.logo) store('shr_logo', B.logo, true); else store('shr_logo', null); const sq = $('.login .logo-sq'); if (sq) { sq.innerHTML = brandMark(); sq.classList.toggle('has-img', !!B.logo); } const hw = $('.login .lg-wm'); if (hw) hw.style.display = B.logo ? 'none' : ''; return; }
+  try { const b = await api('brand.pub'); window.__GCID__ = b.googleClientId || ''; window.__BRAND__ = window.__BRAND__ || {}; window.__BRAND__.loginV = b.loginV || ''; loadArt('login'); const co = $('#lg-co'); if (co && b.nama) co.textContent = b.nama; if (b.logo) store('shr_logo', b.logo, true); else store('shr_logo', null); const sq = $('.login .logo-sq'); if (sq) { sq.innerHTML = brandMark(); sq.classList.toggle('has-img', !!b.logo); } const hw = $('.login .lg-wm'); if (hw) hw.style.display = b.logo ? 'none' : ''; } catch (e) { /* abaikan */ }
+}
+
+/* ---------- unggah gambar login / header ---------- */
+function artFromFile(f, jenis) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(f), im = new Image();
+    im.onload = () => {
+      URL.revokeObjectURL(u);
+      const ratio = jenis === 'header' ? 1600 / 420 : im.width / im.height;
+      let w = Math.min(1400, Math.max(600, im.width)), q = .84;
+      for (let i = 0; i < 14; i++) {
+        const h = Math.round(w / ratio), c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d'), s = Math.max(w / im.width, h / im.height); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, (w - im.width * s) / 2, (h - im.height * s) / 2, im.width * s, im.height * s);
+        const out = c.toDataURL('image/jpeg', q); if (out.length <= 130000) return res(out);
+        if (q > .6) q -= .08; else w = Math.round(w * .85);
+      }
+      rej(new Error('Gambar terlalu besar.'));
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Berkas bukan gambar yang valid.')); };
+    im.src = u;
+  });
+}
+async function saveArt(jenis, img) {
+  const r = await api('art.save', { jenis, gambar: img });
+  store('shr_art_' + jenis, img && img !== 'none' ? JSON.stringify({ v: r.v, img }) : null, true);
+  if (jenis === 'login') { window.__BRAND__ = window.__BRAND__ || {}; window.__BRAND__.loginV = r.v; store('shr_loginv', r.v || null, true); }
+  else { S.boot.cfg.banner_v = r.v; bootSave(); }
+}
 VIEWS.brand = {
   shell: 'd',
   async render(el) {
     const d = await apiRetry('brand.get'); let logo = d.logo || '';
     const draw = () => {
-      el.innerHTML = dHead('Logo & Tampilan', 'Ganti logo perusahaan. Dipakai di halaman masuk, menu, dan kop PDF (SP dan slip gaji).', '<button class="btn primary sm" id="b-save">' + ic('check') + 'Simpan</button>') +
-        '<div class="twocol"><div class="card"><h3 class="h-title">Logo Perusahaan</h3><div class="h-sub">PNG, JPG, atau WebP. Otomatis diperkecil (maks. 256 px).</div>' +
+      el.innerHTML = dHead('Logo & Tampilan', 'Ganti logo perusahaan. Dipakai di halaman masuk, menu, dan kop PDF (SP dan slip gaji).', '<button class="btn primary sm" id="b-save">' + ic('check') + 'Simpan</button>') + '<div class="twocol"><div class="card"><h3 class="h-title">Logo Perusahaan</h3><div class="h-sub">PNG, JPG, atau WebP. Otomatis diperkecil (maks. 256 px).</div>' +
         '<div style="margin:14px 0;display:flex;gap:12px;flex-wrap:wrap"><div style="width:150px;height:110px;border:1px solid var(--line);border-radius:14px;background:#fff;display:grid;place-items:center">' + (logo ? '<img src="' + esc(logo) + '" alt="Logo" style="max-width:130px;max-height:90px">' : '<span class="muted" style="font-size:12px">Belum ada logo</span>') + '</div>' +
         '<div style="width:150px;height:110px;border-radius:14px;background:#1E1B4B;display:grid;place-items:center">' + (logo ? '<img src="' + esc(logo) + '" alt="" style="max-width:130px;max-height:90px">' : '') + '</div></div>' +
         '<div class="row" style="gap:8px"><button class="btn" id="b-up"' + (d.lock_logo ? ' disabled' : '') + '>' + ic('upload', 'sm') + 'Unggah Logo</button><button class="btn danger" id="b-del"' + (logo && !d.lock_logo ? '' : ' disabled') + '>Hapus Logo</button></div>' +
@@ -306,7 +338,7 @@ const Face = {
 };
 function faceStatusRefresh() { return api('face.status').then(f => { if (S.boot) S.boot.face = f; return f; }); }
 function openFaceEnroll(done) {
-  const need = (S.boot.face && S.boot.face.min) || 3, got = []; let stream = null, fin = false;
+  const need = (S.boot.face && S.boot.face.min) || 3, got = []; let stream = null, fin = false, foto = '';
   const stop = () => { if (stream) { stream.getTracks().forEach(x => x.stop()); stream = null; } };
   const m = modal({ title: 'Daftarkan Wajah',
     body: '<div class="cam" id="fe-cam" style="max-width:320px;margin:0 auto"><video id="fe-vid" autoplay playsinline muted></video><div class="face"></div></div><div id="fe-dots" class="row" style="justify-content:center;gap:8px;margin:12px 0 4px"></div><div id="fe-msg" class="muted" style="text-align:center;font-size:12.5px;min-height:18px">Menyiapkan kamera…</div>',
@@ -319,9 +351,10 @@ function openFaceEnroll(done) {
         const d = await Face.describe($('#fe-vid', m.el));
         if (!d) { msg.textContent = 'Wajah tidak terdeteksi. Hadap kamera dan tambah cahaya, lalu ulangi.'; return false; }
         got.push(d); dots();
+        if (!foto) { const v = $('#fe-vid', m.el), c = document.createElement('canvas'), w = v.videoWidth || 320, h = v.videoHeight || 320, sw = Math.min(w, h * .8), sh = sw / .8; c.width = 240; c.height = 300; c.getContext('2d').drawImage(v, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, 240, 300); foto = c.toDataURL('image/jpeg', .72); }
         if (got.length < need) { msg.textContent = 'Sampel ' + got.length + ' dari ' + need + ' tersimpan. Ubah sedikit posisi kepala lalu ambil lagi.'; return false; }
         fin = true; msg.textContent = 'Menyimpan…';
-        await api('face.enroll', { descs: got }); await faceStatusRefresh(); stop();
+        await api('face.enroll', { descs: got, foto }); await faceStatusRefresh(); stop();
         toast('Wajah berhasil didaftarkan.', 'ok'); if (done) done(); return true;
       } catch (e) { got.length = 0; fin = false; dots(); msg.textContent = e.message; toast(e.message, 'err'); return false; }
     } }] });
@@ -415,4 +448,3 @@ function panggilDlg(w, done) {
     actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async m => {
       try { const r = await api('att.panggil', { karyawan_id: w.id, tanggal: val('pg-t', m.el), via: val('pg-v', m.el), catatan: val('pg-c', m.el), sejak: w.dari, dasar: dasar }); toast('Pemanggilan ke-' + r.ke + ' dicatat.', 'ok'); if (done) done(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
 }
-

@@ -23,6 +23,10 @@ Folder ini hanya berisi **tampilan** (HTML/CSS/JS). Semua data, logika, Sheet, d
 - Setelah mengubah file tampilan, naikkan `VER` di `sw.js` (mis. `nextone-v2`) agar perangkat mengambil versi baru.
 - Kamera dan GPS untuk absen butuh HTTPS; GitHub Pages sudah HTTPS.
 
+## Gambar login dan header
+- `art-login.jpg` dan `art-head.jpg` adalah gambar bawaan; unggah keduanya ke repo.
+- Ganti atau hapus lewat **Pengaturan → Gambar** (Super Admin), tidak perlu mengubah berkas di GitHub.
+
 ## Logo
 - `logo-upload.png` (transparan): unggah lewat menu **Pengaturan → Logo & Tampilan** di aplikasi supaya tampil di halaman masuk, menu, serta kop PDF slip gaji dan SP.
 - Ikon aplikasi (N1) ada di folder `icons/`, favicon di `favicon.png`.

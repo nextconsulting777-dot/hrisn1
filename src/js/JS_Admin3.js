@@ -1,4 +1,3 @@
-
 /* =====================================================================
  * JS_Admin3 — layar HR lanjutan (bagian 2):
  * KPI, surat peringatan, laporan & rekap absensi, pusat unduh, jadwal, pengumuman,
@@ -569,4 +568,3 @@ VIEWS.audit = {
     on(el, 'click', '#u-csv', b => busy(b, async () => { const r = await api('audit.list', { kat: st.kat, q: st.q, pageSize: 100, page: 1 }); exportCsv('Audit_Log', ['Waktu', 'Pelaku', 'Aksi', 'Objek', 'ID', 'Lama', 'Baru', 'Status'], r.items.map(a => [a.waktu, a.pengguna, a.aksi, a.objek, a.id_objek, a.nilai_lama, a.nilai_baru, a.status])); }));
   }
 };
-

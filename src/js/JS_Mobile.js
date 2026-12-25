@@ -1,4 +1,3 @@
-
 /* =====================================================================
  * JS_Mobile — layar karyawan & manajer (mobile first)
  * ===================================================================== */
@@ -188,7 +187,7 @@ function homeHtmlBase(sm) {
   const wid = (title, body, link) => '<div class="card wcard"><div class="wt"><div class="h-title">' + title + '</div>' + (link ? '<button class="link" data-go="' + link[0] + '"' + (link[2] ? ' data-tab="' + link[2] + '"' : '') + '>' + link[1] + '</button>' : '') + '</div>' + body + '</div>';
   if (S.ed) {
     const pct = sm ? sm.persen : 0;
-    return '<div class="eh"><div><div class="muted" style="font-size:13px">' + esc(hello) + '</div><h1>' + esc(u.nama) + '</h1><div class="muted" style="font-size:13px">' + esc(u.jabatan) + ' · ' + esc(dt) + '</div></div><div class="row" style="gap:10px"><button class="iconbtn" data-go="ann" aria-label="Pengumuman">' + ic('bell') + (an.belumDibaca ? '<span class="dot"></span>' : '') + '</button></div></div>' +
+    return heroBanner(hello + ' ' + u.nama, u.jabatan + ' · ' + dt, '<button class="iconbtn" data-go="ann" aria-label="Pengumuman">' + ic('bell') + (an.belumDibaca ? '<span class="dot"></span>' : '') + '</button>', 'eh') +
       '<div class="grid4 estats">' +
       '<div class="card stat hero"><div class="lb"><span>Kehadiran Bulan Ini</span></div><div class="nm">' + (sm ? pct + '%' : '-') + '</div><div class="prog"><i style="width:' + pct + '%"></i></div><div class="sb">' + (sm ? sm.hadir + ' dari ' + sm.hariLalu + ' hari kerja berjalan' : '&nbsp;') + '</div></div>' +
       '<div class="card stat" data-go="cuti" style="cursor:pointer"><div class="lb"><span>Sisa Cuti Tahunan</span>' + ic('calendar', 'sm') + '</div><div class="nm">' + (c ? c.sisa : '-') + '<small> hari</small></div><div class="sb">' + (c ? 'Jatah ' + c.jatah + ' · terpakai ' + c.terpakai : 'Tidak ada jatah cuti') + '</div></div>' +
@@ -207,6 +206,7 @@ function homeHtmlBase(sm) {
   const pct = sm ? sm.persen : 0;
   const sc = (cls, icn, chip, num, lb, go) => '<button class="card sc" data-go="' + go + '"><div class="sc-top"><span class="sci ' + cls + '">' + ic(icn) + '</span>' + chip + '</div><div class="sc-n">' + num + '</div><div class="sc-l">' + lb + '</div></button>';
   return '<div class="m-top" style="padding-bottom:0"><div class="brandmini"><i' + brandCls() + '>' + brandMark() + '</i>' + wm('inline') + '</div></div>' +
+    heroBanner('Semangat untuk hari ini', '', '', 'm') +
     '<div class="hhead"><button class="phbtn avbtn" id="to-prof" aria-label="Profil">' + avatarHtml('', u.initials, u.foto) + '</button><div class="grow"><div class="muted" style="font-size:12px">' + esc(hello) + '</div><b class="hname">' + esc(u.nama) + '</b></div>' +
     (u.isAdmin ? '<button class="btn sm" id="to-desk">Tampilan HR</button>' : '') + '<button class="iconbtn rnd" data-go="ann" aria-label="Pengumuman">' + ic('bell') + (an.belumDibaca ? '<span class="dot"></span>' : '') + '</button></div>' +
     '<div class="m-body">' + homeIns(sm) + '<div id="att-card">' + heroHtml() + '</div>' +
@@ -632,4 +632,3 @@ VIEWS.team = {
       (r.items.length ? r.items.map(m => '<div class="hist"><div class="row"><div class="avatar sm">' + esc(m.initials) + '</div><div><b style="font-size:13.5px">' + esc(m.nama) + '</b><div class="muted" style="font-size:12px">' + esc(m.jabatan) + (m.jam_masuk ? ' · masuk <span class="mono">' + esc(m.jam_masuk) + '</span>' : '') + '</div></div></div>' + statusChip(m.status) + '</div>').join('') : '<div class="empty">Belum ada anggota tim.</div>') + '</div></div>';
   }
 };
-
