@@ -166,7 +166,7 @@ async function empForm(id, done) {
     '<div class="field"><label class="f">Departemen</label><select class="in" id="f-dept" data-k="departemen_id"><option value="">- Pilih -</option>' + opt.depts.map(d => '<option value="' + esc(d.id) + '"' + (e.departemen_id === d.id ? ' selected' : '') + '>' + esc(d.nama) + '</option>').join('') + '<option value="__baru">+ Departemen baru…</option></select></div>' +
     '<div class="field" id="f-dept-new" style="display:none"><label class="f">Nama Departemen Baru</label><input class="in" id="f-dept-name"></div>' +
     sel('lokasi_id', 'Penempatan (PoH)', [{ v: '', t: 'Kantor Utama' }].concat((opt.lokasi || []).map(l => ({ v: l.id, t: l.nama }))), e.lokasi_id || '') +
-    '<label class="check" style="margin:26px 0 0"><input type="checkbox" data-k="absen_luar"' + (e.absen_luar ? ' checked' : '') + '>Boleh absen di luar radius (WFA/WFH)</label>' +
+    '<label class="check" style="margin:26px 0 0"><input type="checkbox" data-k="absen_luar"' + (e.absen_luar ? ' checked' : '') + '>Akses absensi WFH / WFA</label>' +
     sel('atasan_id', 'Atasan Langsung', [{ v: '', t: '- Tanpa atasan -' }].concat(opt.atasan.filter(a => a.id !== id).map(a => ({ v: a.id, t: a.nama + ' (' + a.jabatan + ')' }))), e.atasan_id || '') +
     fld('tgl_masuk', 'Tanggal Masuk *', 'date') + sel('status_kerja', 'Status Kerja', opt.statusKerja, e.status_kerja) + sel('jenis_pekerja', 'Jenis Karyawan', opt.jenisPekerja, e.jenis_pekerja) + sel('peran', 'Peran Sistem', opt.peran, e.peran) +
     (S.boot.user.isSuper ? '<label class="check" style="margin:26px 0 0"><input type="checkbox" data-k="izin_gaji"' + (e.izin_gaji ? ' checked' : '') + '>Izinkan akses data gaji (HR Admin)</label>' : '') + fld('bank', 'Bank') + fld('no_rekening', 'No. Rekening') + '</div>' +
@@ -318,7 +318,7 @@ VIEWS.empDetail = {
     on(el, 'click', '#d-see', () => faceViewDlg(e.id, e.nama));
     if (S.boot.user.isAdmin && e.aktif && e.lokasiOpts) {
       const sec = document.createElement('div'); sec.className = 'card abs-set';
-      sec.innerHTML = '<h3 class="h-title">Pengaturan Absensi</h3><div class="abs-row"><div class="field"><label class="f" for="d-lok">Lokasi absen</label><select class="in" id="d-lok">' + e.lokasiOpts.map(l => '<option value="' + esc(l.id) + '"' + (l.id === e.lokasi_id ? ' selected' : '') + '>' + esc(l.nama) + '</option>').join('') + '</select></div><label class="sw-row"><span>Boleh absen WFA / WFH</span><input type="checkbox" class="sw" id="d-wfa"' + (e.absen_luar ? ' checked' : '') + '></label></div>';
+      sec.innerHTML = '<h3 class="h-title">Pengaturan Absensi</h3><div class="abs-row"><div class="field"><label class="f" for="d-lok">Lokasi absen</label><select class="in" id="d-lok">' + e.lokasiOpts.map(l => '<option value="' + esc(l.id) + '"' + (l.id === e.lokasi_id ? ' selected' : '') + '>' + esc(l.nama) + '</option>').join('') + '</select></div><label class="sw-row"><span>Akses absensi WFH / WFA</span><input type="checkbox" class="sw" id="d-wfa"' + (e.absen_luar ? ' checked' : '') + '></label></div>';
       const head = el.children[1]; if (head) head.after(sec); else el.appendChild(sec);
       sec.addEventListener('change', () => { const lok = $('#d-lok', sec), wfa = $('#d-wfa', sec), baru = { id: e.id, lokasi_id: lok.value, absen_luar: wfa.checked }; kirim(() => api('emp.setAbsen', baru), { msg: 'Pengaturan absensi disimpan.', ok: r => Object.assign(e, r), gagal: () => { lok.value = e.lokasi_id || ''; wfa.checked = !!e.absen_luar; } }); });
     }
@@ -327,7 +327,7 @@ VIEWS.empDetail = {
       const teks = k.ada ? '<b>' + esc(k.jenis) + (k.status === 'Aktif' ? '' : ' · ' + esc(k.status)) + '</b><small>' + esc(fmtDate(k.mulai)) + ' – ' + (k.berakhir ? esc(fmtDate(k.berakhir)) : 'tidak terbatas') + '</small>' : '<b>Belum ada kontrak</b><small>Klik untuk membuat kontrak</small>';
       c.innerHTML = '<span class="si">' + ic('badge') + '</span><span class="grow"><span class="muted" style="font-size:11.5px">Kontrak</span>' + teks + '</span>' + (k.ada && k.sisa !== null && k.status === 'Aktif' && k.sisa <= 30 ? '<span class="chip ' + (k.sisa < 0 ? 'red">Sudah lewat' : 'amber">' + k.sisa + ' hari lagi') + '</span>' : '') + '<span class="btn sm' + (k.ada ? '' : ' primary') + '">' + (k.ada ? 'Buka' : 'Buat kontrak') + '</span>';
       c.onclick = () => go('ktrDet', { id: e.id, baru: !k.ada && e.aktif });
-      const head = el.children[1]; if (head) head.after(c); else el.appendChild(c);
+      const head = $('.abs-set', el) || el.children[1]; if (head) head.after(c); else el.appendChild(c);
     }
     on(el, 'click', '[data-sppdf]', b => busy(b, async () => saveFile(await api('sp.pdf', { id: b.dataset.sppdf }))));
     on(el, 'click', '[data-doc]', b => busy(b, async () => { const f = await api('doc.download', { id: b.dataset.doc }); if (f.url) window.open(f.url, '_blank', 'noopener'); else download(f.name, f.mime, f.data); }));
