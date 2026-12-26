@@ -35,7 +35,7 @@ VIEWS.piutang = {
         '<div class="fgrid">' + fldHtml('pf-c', 'Cicilan / Bulan (Rp)', inp('pf-c', c0.cicilan || '', 'number', 'min="1" placeholder="otomatis"'), 'Kosongkan untuk dibagi rata sesuai tenor.') + fldHtml('pf-m', 'Mulai Dipotong (periode)', inp('pf-m', c0.mulai || m.mulai, 'month')) + '</div>' +
         '<label class="check" style="margin:4px 0 12px"><input type="checkbox" id="pf-a"' + (cur ? (c0.auto ? ' checked' : '') : ' checked') + '> Potong otomatis dari gaji tiap payroll</label>' +
         fldHtml('pf-k', 'Keterangan', '<textarea class="in" id="pf-k" maxlength="300" placeholder="Tujuan / catatan">' + esc(c0.keterangan || '') + '</textarea>');
-      modal({ title: cur ? 'Ubah Piutang' : 'Catat Piutang Karyawan', body, actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async mm => {
+      modal({ title: cur ? 'Ubah Piutang' : 'Catat Piutang Karyawan', body, actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', latar: true, onClick: async mm => {
         try { await api('pt.save', { id: cur && cur.id, karyawan_id: val('pf-e', mm.el), jenis: val('pf-j', mm.el) || (cur && cur.jenis), pokok: val('pf-p', mm.el) || (cur && cur.pokok), tenor: val('pf-n', mm.el), cicilan: val('pf-c', mm.el), mulai: val('pf-m', mm.el), tgl: val('pf-t', mm.el) || (cur && cur.tgl), auto: $('#pf-a', mm.el).checked, keterangan: val('pf-k', mm.el) }); toast('Piutang tersimpan.', 'ok'); lp.safe(); return true; }
         catch (e) { toast(e.message, 'err'); return false; } } }] });
     };
@@ -84,7 +84,7 @@ VIEWS.jenisCuti = {
       modal({ title: cur ? 'Ubah Jenis' : 'Tambah Jenis Cuti / Izin', body: fldHtml('jc-n', 'Nama', inp('jc-n', c.nama, 'text', 'maxlength="60"')) +
         '<div class="fgrid">' + fldHtml('jc-k', 'Kategori', sel('jc-k', [['cuti', 'Cuti'], ['izin', 'Izin'], ['sakit', 'Sakit']], c.kategori)) + fldHtml('jc-q', 'Kuota Bawaan (hari)', inp('jc-q', c.kuota_default, 'number', 'min="0" max="365"')) + '</div>' +
         chk('jc-ps', 'Memotong saldo cuti tahunan', c.potong_saldo, 'Hanya satu jenis (Cuti Tahunan). Diatur lewat Kuota Cuti Tahunan.') + chk('jc-wl', 'Wajib lampiran', c.wajib_lampiran, 'Mis. surat dokter / dokumen pendukung') + chk('jc-pj', 'Berdasarkan jam (bukan hari)', c.pakai_jam, 'Untuk izin datang terlambat / pulang lebih cepat') + chk('jc-ak', 'Aktif', c.aktif),
-        actions: [{ label: 'Batal', onClick: () => true }].concat(cur && !cur.dipakai && !cur.potong_saldo ? [{ label: 'Hapus', cls: 'danger', onClick: async () => { if (!await confirmDlg('Hapus jenis?', esc(cur.nama) + ' akan dihapus permanen.', 'Hapus', true)) return false; try { await api('jc.delete', { id: cur.id }); toast('Jenis dihapus.', 'ok'); draw(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] : []).concat([{ label: 'Simpan', cls: 'primary', onClick: async mm => {
+        actions: [{ label: 'Batal', onClick: () => true }].concat(cur && !cur.dipakai && !cur.potong_saldo ? [{ label: 'Hapus', cls: 'danger', onClick: async () => { if (!await confirmDlg('Hapus jenis?', esc(cur.nama) + ' akan dihapus permanen.', 'Hapus', true)) return false; try { await api('jc.delete', { id: cur.id }); toast('Jenis dihapus.', 'ok'); draw(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] : []).concat([{ label: 'Simpan', cls: 'primary', latar: true, onClick: async mm => {
           try { await api('jc.save', { id: cur && cur.id, nama: val('jc-n', mm.el), kategori: val('jc-k', mm.el), kuota_default: val('jc-q', mm.el), potong_saldo: $('#jc-ps', mm.el).checked, wajib_lampiran: $('#jc-wl', mm.el).checked, pakai_jam: $('#jc-pj', mm.el).checked, aktif: $('#jc-ak', mm.el).checked }); toast('Tersimpan.', 'ok'); draw(); return true; }
           catch (e) { toast(e.message, 'err'); return false; } } }]) });
     };
@@ -120,7 +120,7 @@ VIEWS.tarifLembur = {
     on(el, 'click', '#jp-add', () => { readDom(); jl.push({ nama: '', hari_kerja: 0, pembagi: jl[0].pembagi, kerja_1: jl[0].kerja_1, kerja_2: jl[0].kerja_2, libur_8: jl[0].libur_8, libur_9: jl[0].libur_9, libur_10: jl[0].libur_10 }); draw(); const c = $$('.jp', el); c[c.length - 1].querySelector('[data-k="nama"]').focus(); });
     on(el, 'click', '[data-del]', b => { readDom(); jl.splice(+b.dataset.del, 1); draw(); });
     el.addEventListener('input', e => { if (!e.target.closest('.jp')) return; readDom(); $$('.jp', el).forEach((c, i) => { const s = sim(jl[i]); c.querySelector('.ex').textContent = 'Contoh gaji ' + rp(5000000) + ': upah/jam ' + rp(s.uj) + ' · lembur 3 jam kerja ' + rp(s.k) + ' · 10 jam libur ' + rp(s.l); }); });
-    on(el, 'click', '#jp-save', b => busy(b, async () => { readDom(); try { const r = await api('tl.save', { jenis: jl, berlaku: val('jp-b') }); toast('Tersimpan, berlaku mulai ' + fmtDate(r.berlaku_dari) + '.', 'ok'); go('tarifLembur'); } catch (e) { toast(e.message, 'err'); } }));
+    on(el, 'click', '#jp-save', b => { readDom(); const p = { jenis: JSON.parse(JSON.stringify(jl)), berlaku: val('jp-b') }; kirim(() => api('tl.save', p), { btn: b, ok: r => toast('Tersimpan, berlaku mulai ' + fmtDate(r.berlaku_dari) + '.', 'ok') }); });
   }
 };
 
@@ -162,7 +162,7 @@ VIEWS.faceAdmin = {
     on(el, 'click', '[data-ff]', b => { st.f = b.dataset.ff; $$('[data-ff]', el).forEach(x => x.classList.toggle('on', x === b)); draw(); });
     on(el, 'click', '[data-fv]', b => { const x = r.items.find(i => i.id === b.dataset.fv); faceViewDlg(x.id, x.nama); });
     on(el, 'click', '[data-rs]', async b => { const x = r.items.find(i => i.id === b.dataset.rs); if (!await confirmDlg('Reset data wajah?', 'Data wajah ' + esc(x.nama) + ' dihapus; karyawan harus mendaftar ulang.', 'Reset', true)) return; busy(b, async () => { await api('face.reset', { id: x.id }); toast('Data wajah direset.', 'ok'); go('faceAdmin'); }); });
-    on(el, 'click', '#fa-save', b => busy(b, async () => { try { await api('fa.save', { aktif: $('#fa-on').checked, batas: +$('#fa-thr').value }); toast('Pengaturan wajah tersimpan.', 'ok'); go('faceAdmin'); } catch (e) { toast(e.message, 'err'); } }));
+    on(el, 'click', '#fa-save', b => { const p = { aktif: $('#fa-on').checked, batas: +$('#fa-thr').value }; kirim(() => api('fa.save', p), { btn: b, msg: 'Pengaturan wajah disimpan.' }); });
   }
 };
 
@@ -197,7 +197,7 @@ VIEWS.training = {
         '<div class="field"><label class="f">Peserta <span class="muted" id="tf-cnt"></span></label><input class="in" id="tf-q" placeholder="Cari karyawan..." style="margin-bottom:6px"><div id="tf-list" style="max-height:200px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px">' +
         m.employees.map(e => '<label class="check" data-n="' + esc((e.nama + ' ' + e.nik).toLowerCase()) + '" style="display:flex;padding:5px 0"><input type="checkbox" data-pe="' + esc(e.id) + '"' + (chosen[e.id] ? ' checked' : '') + '> ' + esc(e.nama) + ' <span class="muted mono" style="font-size:11px;margin-left:6px">' + esc(e.nik) + '</span></label>').join('') + '</div></div>' +
         (cur ? '<label class="check" style="margin-top:8px"><input type="checkbox" id="tf-x"' + (c0.status === 'Dibatalkan' ? ' checked' : '') + '> Training dibatalkan</label>' : '');
-      const mm = modal({ title: cur ? 'Ubah Training' : 'Training Baru', body, wide: true, actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async m2 => {
+      const mm = modal({ title: cur ? 'Ubah Training' : 'Training Baru', body, wide: true, actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', latar: true, onClick: async m2 => {
         try {
           const pes = $$('[data-pe]', m2.el).filter(c => c.checked).map(c => c.dataset.pe);
           await api('tr.save', { id: cur && cur.id, judul: val('tf-j', m2.el), kategori: val('tf-k', m2.el), penyelenggara: val('tf-p', m2.el), mulai: val('tf-m', m2.el), selesai: val('tf-s', m2.el), lokasi: val('tf-l', m2.el), biaya: val('tf-b', m2.el), keterangan: val('tf-d', m2.el), peserta: pes, batal: cur ? !!($('#tf-x', m2.el) || {}).checked : undefined });
@@ -581,7 +581,7 @@ async function insCompose(cur, done) {
     '<div id="ic-pl" class="field" style="display:none"><label class="f">Penerima <span class="muted" id="ic-cnt"></span></label><div style="max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px">' +
     m.team.map(e => '<label class="check" style="display:flex;padding:5px 0"><input type="checkbox" data-ip="' + esc(e.id) + '"' + (chosen[e.id] ? ' checked' : '') + '> ' + esc(e.nama) + ' <span class="muted mono" style="font-size:11px;margin-left:6px">' + esc(e.nik) + '</span></label>').join('') + '</div></div>' +
     fldHtml('ic-i', 'Isi Instruksi / Koordinasi', '<textarea class="in" id="ic-i" maxlength="1500" rows="6" placeholder="Tulis instruksi, prioritas kerja, atau hal yang perlu dikoordinasikan hari ini...">' + esc(c0.isi || '') + '</textarea>');
-  const mm = modal({ title: cur ? 'Ubah Instruksi' : 'Instruksi Baru', body, actions: [{ label: 'Batal', onClick: () => true }, { label: cur ? 'Simpan' : 'Kirim', cls: 'primary', onClick: async m2 => {
+  const mm = modal({ title: cur ? 'Ubah Instruksi' : 'Instruksi Baru', body, actions: [{ label: 'Batal', onClick: () => true }, { label: cur ? 'Simpan' : 'Kirim', cls: 'primary', latar: true, onClick: async m2 => {
     try { await api('ins.save', { id: cur && cur.id, judul: val('ic-j', m2.el), tanggal: val('ic-t', m2.el), prioritas: val('ic-p', m2.el), sasaran: val('ic-s', m2.el), isi: val('ic-i', m2.el), penerima: $$('[data-ip]', m2.el).filter(x => x.checked).map(x => x.dataset.ip) }); toast(cur ? 'Instruksi diperbarui.' : 'Instruksi terkirim.', 'ok'); if (done) done(); return true; }
     catch (e) { toast(e.message, 'err'); return false; } } }] });
   const root = (mm && mm.el) || document, sync = () => { const v = val('ic-s', root); $('#ic-pl', root).style.display = v === 'pilih' ? '' : 'none'; const n = $$('[data-ip]', root).filter(x => x.checked).length; $('#ic-cnt', root).textContent = '· ' + n + ' dipilih'; };

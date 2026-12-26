@@ -236,6 +236,28 @@ async function optimistic(name, payload, o) {
     if (o.fail) o.fail(e);
   }
 }
+/* ---------- simpan di latar ----------
+ * Klik Simpan langsung terasa selesai; server menyusul. Bila gagal, form muncul lagi dengan isian utuh. */
+let PENDING = 0;
+window.addEventListener('beforeunload', e => { if (PENDING) { e.preventDefault(); e.returnValue = ''; } });
+async function latar(sc, job) {
+  const root = sc.parentNode; sc.remove(); PENDING++;
+  let ok = false;
+  try { const r = await job(); ok = r !== false && r !== undefined; }
+  catch (e) { if (e.code === 'LOGIN') ok = true; else toast('Belum tersimpan: ' + (e.message || 'coba lagi'), 'err'); }
+  PENDING--;
+  if (!ok && S.boot) root.appendChild(sc);
+}
+/** Tombol simpan tanpa form popup. o: {btn, msg, ok(r), gagal(e)} */
+function kirim(job, o) {
+  o = o || {}; if (o.btn) { if (o.btn.disabled) return; o.btn.disabled = true; }
+  if (o.msg) toast(o.msg, 'ok');
+  PENDING++;
+  return job().then(r => { if (o.ok) o.ok(r); }, e => { if (e.code === 'LOGIN') return; toast('Belum tersimpan: ' + (e.message || 'coba lagi'), 'err'); if (o.gagal) o.gagal(e); })
+    .finally(() => { PENDING--; if (o.btn) o.btn.disabled = false; });
+}
+/* Penolakan server yang tidak ditangani tombol tetap diberi pesan, bukan diam saja. */
+window.addEventListener('unhandledrejection', e => { const r = e.reason; if (r && r.code && r.code !== 'LOGIN') { e.preventDefault(); toast(r.message, 'err'); } });
 async function busy(btn, fn) {
   if (btn) { if (btn.disabled) return; btn.disabled = true; btn.classList.add('loading'); }
   try { return await fn(); }
@@ -267,7 +289,7 @@ function modal(o) {
   api_.requestClose = requestClose;
   scrim.addEventListener('mousedown', e => { if (e.target === scrim) requestClose(); });
   on(scrim, 'click', '[data-mx]', () => requestClose());
-  on(scrim, 'click', '[data-i]', async b => { const a = o.actions[+b.dataset.i]; if (!a.onClick) return api_.close(); const r = await busy(b, () => a.onClick(api_)); if (r !== false && a.close !== false && r !== undefined) api_.close(); });
+  on(scrim, 'click', '[data-i]', async b => { const a = o.actions[+b.dataset.i]; if (!a.onClick) return api_.close(); if (a.latar) return latar(scrim, () => a.onClick(api_)); const r = await busy(b, () => a.onClick(api_)); if (r !== false && a.close !== false && r !== undefined) api_.close(); });
   scrim.__m = api_; root.appendChild(scrim);
   const f = $('input,select,textarea', scrim); if (f && !o.noFocus) setTimeout(() => f.focus(), 50);
   return api_;
@@ -348,6 +370,8 @@ function go(name, params, opt) {
   const soft = !!(opt && opt.soft), old = $('#view'), el = old.cloneNode(false), sy = soft ? [old.scrollTop, window.scrollY] : null; S.viewAt = Date.now(); el.className = ''; old.replaceWith(el); if (!soft) { el.scrollTop = 0; window.scrollTo(0, 0); }
   const sk = setTimeout(() => { if (S.view === name && el.isConnected && !el.firstElementChild) el.innerHTML = '<div style="padding:6px 0"><div class="skel" style="height:70px;margin:0 0 14px"></div><div class="skel" style="height:44px;margin:10px 0"></div><div class="skel" style="height:44px;margin:10px 0"></div><div class="skel" style="height:44px;margin:10px 0"></div></div>'; }, 80);
   const ret = v.render(el, params || {});
+  /* beranda digambar ulang saat data datang: kartu tugas penilaian dipasang lagi setiap kali */
+  if (name === 'dash' || name === 'home') { new MutationObserver(() => nilaiCard(el)).observe(el, { childList: true }); nilaiCard(el); }
   Promise.resolve(ret).then(() => { clearTimeout(sk); if (sy) { el.scrollTop = sy[0]; window.scrollTo(0, sy[1]); } }, () => clearTimeout(sk));
   if (ret && ret.catch) ret.catch(e => { if (e.code !== 'LOGIN') el.innerHTML = errorCard(e); });
   if (params && params.scroll) Promise.resolve(ret).then(() => setTimeout(() => jumpScroll(el, params.scroll), 400)).catch(() => {});
@@ -692,6 +716,7 @@ function applyBoot(b) {
 }
 function openFirst() {
   const page = window.__PAGE__ || '', u = S.boot.user;
+  if (page === 'nilai') { const n = (S.boot.nilai || [])[0]; if (n) setTimeout(() => nilaiDlg(n.id), 300); else api('nilai.pending').then(l => { S.boot.nilai = l; if (l[0]) nilaiDlg(l[0].id); }).catch(() => {}); }
   const map = { persetujuan: u.isAdmin ? 'req' : (u.canApprove ? 'approvals' : 'home'), slip: 'slip', cuti: 'cuti', payroll: u.canSalary ? 'pay' : 'home', absen: 'absen' };
   window.__PAGE__ = '';
   let first = map[page] || (u.isAdmin ? 'dash' : 'home');

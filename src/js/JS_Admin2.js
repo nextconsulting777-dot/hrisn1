@@ -181,7 +181,7 @@ VIEWS.quota = {
     await lp.load();
     on(el, 'click', '[data-adj]', b => { const id = b.closest('tr').dataset.id; adj[id] = (adj[id] || 0) + (+b.dataset.adj); pol = readPol(); lp.safe(); });
     const readPol = () => ({ jatah: +($('#p-j', el) || {}).value, carry: +($('#p-c', el) || {}).value, masaMin: +($('#p-m', el) || {}).value });
-    on(el, 'click', '#q-save', b => busy(b, async () => { const r = await api('quota.save', { tahun: st.tahun, policy: readPol(), adj: Object.keys(adj).map(id => ({ id, delta: adj[id] })) }); Object.keys(adj).forEach(k => delete adj[k]); toast('Kuota tersimpan (' + r.diubah + ' penyesuaian).', 'ok'); pol = null; lp.safe(); }));
+    on(el, 'click', '#q-save', b => { const sent = Object.assign({}, adj), p = { tahun: st.tahun, policy: readPol(), adj: Object.keys(sent).map(id => ({ id, delta: sent[id] })) }; kirim(() => api('quota.save', p), { btn: b, msg: 'Kuota disimpan.', ok: () => { Object.keys(sent).forEach(k => { adj[k] -= sent[k]; if (!adj[k]) delete adj[k]; }); pol = null; lp.safe(); } }); });
     on(el, 'click', '#q-reset', async b => { if (!await confirmDlg('Reset kuota ' + (st.tahun + 1) + '?', 'Saldo tahun ' + (st.tahun + 1) + ' dibuat untuk semua karyawan aktif dengan carry-over sesuai kebijakan. Yang sudah ada tidak diubah.', 'Reset')) return; busy(b, async () => { const r = await api('quota.reset', { tahun: st.tahun + 1 }); toast(r.dibuat + ' saldo dibuat.', 'ok'); }); });
   }
 };
@@ -361,7 +361,7 @@ VIEWS.ktr = {
   async render(el, p) {
     const st = { filter: (p && p.filter) || 'semua', q: '', page: 1 }; let emps = []; const KT = {};
     const lp = listPage(el, 'ktr.list', st, r => {
-      const s = r.stats, c = r.counts;
+      const s = r.stats, c = r.counts; emps = r.employees || emps;
       const rows = r.items.map(x => {
         if (x.id) KT[x.id] = x;
         let act = '';
@@ -388,7 +388,7 @@ VIEWS.ktr = {
       
       modal({ title: 'Edit kontrak', 
         body: '<div class="fgrid">' + fldHtml('e-j', 'Jenis', pk ? inp('e-j', 'PKWTT', 'text', 'disabled') : sel('e-j', opts.map(x => [x, x]), /^PKWT(-\d+)?$/.test(k.jenis) ? 'PKWT' : k.jenis)) + fldHtml('e-m', 'Mulai', inp('e-m', k.mulai || '', 'date')) + (pk ? '' : ktrDurFld('e') + fldHtml('e-b', 'Berakhir', inp('e-b', k.berakhir || '', 'date'))) + '</div>' + fldHtml('e-n', 'Catatan', inp('e-n', k.catatan || '', 'text', 'maxlength="200"')),
-        actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async m => { try { const pl = { id: k.id, jenis: pk ? 'PKWTT' : val('e-j', m.el), mulai: val('e-m', m.el), berakhir: pk ? '' : val('e-b', m.el), catatan: val('e-n', m.el) }; const r = await api('ktr.edit', pl); if (r.perluKonfirmasi) { if (!await confirmDlg('Melewati batas 5 tahun', r.pesan, 'Tetap Simpan', true)) return false; await api('ktr.edit', Object.assign({ konfirmasi: true }, pl)); } toast('Kontrak diperbarui.', 'ok'); lp.safe(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
+        actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', latar: true, onClick: async m => { try { const pl = { id: k.id, jenis: pk ? 'PKWTT' : val('e-j', m.el), mulai: val('e-m', m.el), berakhir: pk ? '' : val('e-b', m.el), catatan: val('e-n', m.el) }; const r = await api('ktr.edit', pl); if (r.perluKonfirmasi) { if (!await confirmDlg('Melewati batas 5 tahun', r.pesan, 'Tetap Simpan', true)) return false; await api('ktr.edit', Object.assign({ konfirmasi: true }, pl)); } toast('Kontrak diperbarui.', 'ok'); lp.safe(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
     };
     const openHist = async empId => {
       const h = await api('ktr.history', { karyawan_id: empId });
@@ -405,14 +405,45 @@ VIEWS.ktr = {
     on(el, 'click', '[data-kedit]', b => { const x = KT[b.dataset.kedit]; if (x) openEdit({ id: x.id, jenis: x.jenis, mulai: x.mulai, berakhir: x.berakhir, catatan: x.catatan }); });
     on(el, 'click', '[data-info]', b => modal({ title: 'Detail kontrak', body: '<div style="font-size:13.5px">' + esc(b.dataset.info) + '</div>', actions: [{ label: 'Tutup', onClick: () => true }] }));
     on(el, 'click', '#k-xls', async b => { const r = await api('ktr.list', { pageSize: 500 }); exportCsv('Monitoring_Kontrak', ['NIK', 'Nama', 'Jabatan', 'Jenis', 'Mulai', 'Berakhir', 'Sisa Hari', 'Status'], r.all.map(x => [x.nik, x.nama, x.jabatan, x.jenis, x.mulai, x.berakhir, x.sisa == null ? '' : x.sisa, x.status])); });
-    on(el, 'click', '#k-new', async b => {
-      if (!emps.length) emps = (await api('sp.meta', {})).employees;
+    on(el, 'click', '#k-new', () => {
+      if (!emps.length) { toast('Belum ada karyawan aktif. Tambahkan dulu di Data Karyawan.', 'err'); return; }
       const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
-      modal({ title: 'Catat kontrak baru', body: fldHtml('c-e', 'Karyawan', sel('c-e', emps.map(e => [e.id, e.nama + ' (' + e.nik + ')']), '')) + '<div class="fgrid">' + fldHtml('c-j', 'Jenis', sel('c-j', ['PKWT', 'Probation', 'PKWTT', 'Magang'].map(x => [x, x]), 'PKWT')) + fldHtml('c-m', 'Mulai', inp('c-m', today, 'date')) + ktrDurFld('c') + fldHtml('c-b', 'Berakhir', inp('c-b', '', 'date')) + '</div>' + fldHtml('c-n', 'Catatan', inp('c-n', '', 'text', 'maxlength="200"')),
-        actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async m => { try { const pl = { karyawan_id: val('c-e', m.el), jenis: val('c-j', m.el), mulai: val('c-m', m.el), berakhir: val('c-b', m.el), catatan: val('c-n', m.el) }; let r = await api('ktr.save', pl); if (r.perluKonfirmasi) { if (!await confirmDlg('Melewati batas 5 tahun', r.pesan, 'Tetap Simpan', true)) return false; await api('ktr.save', Object.assign({ konfirmasi: true }, pl)); } toast('Kontrak dicatat.', 'ok'); lp.safe(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
+      modal({ title: 'Catat kontrak baru', body: fldHtml('c-e', 'Karyawan', sel('c-e', [['', '— Pilih karyawan —']].concat(emps.map(e => [e.id, e.nama + ' (' + e.nik + ')'])), '')) + '<div class="fgrid">' + fldHtml('c-j', 'Jenis', sel('c-j', ['PKWT', 'Probation', 'PKWTT', 'Magang'].map(x => [x, x]), 'PKWT')) + fldHtml('c-m', 'Mulai', inp('c-m', today, 'date')) + ktrDurFld('c') + fldHtml('c-b', 'Berakhir', inp('c-b', '', 'date')) + '</div>' + fldHtml('c-n', 'Catatan', inp('c-n', '', 'text', 'maxlength="200"')),
+        actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', latar: true, onClick: async m => { try { const pl = { karyawan_id: val('c-e', m.el), jenis: val('c-j', m.el), mulai: val('c-m', m.el), berakhir: val('c-b', m.el), catatan: val('c-n', m.el) }; let r = await api('ktr.save', pl); if (r.perluKonfirmasi) { if (!await confirmDlg('Melewati batas 5 tahun', r.pesan, 'Tetap Simpan', true)) return false; await api('ktr.save', Object.assign({ konfirmasi: true }, pl)); } toast('Kontrak dicatat.', 'ok'); lp.safe(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
     });
   }
 };
+/* Formulir penilaian kinerja menjelang kontrak habis (dipakai atasan & HR). */
+async function nilaiDlg(id, done) {
+  let d; try { d = await api('nilai.get', { id }); } catch (e) { toast(e.message, 'err'); return; }
+  const isi = d.status !== 'Terisi';
+  const info = '<div class="nl-info"><b>' + esc(d.nama) + '</b><span>' + esc(d.jabatan || '-') + ' · ' + esc(d.nik) + '</span><span>' + esc(d.jenis) + ' berakhir <b>' + esc(d.berakhir ? fmtDate(d.berakhir) : '-') + '</b></span></div>';
+  const skala = (i, v) => '<div class="nl-row"><span>' + esc(d.aspek[i]) + '</span><div class="nl-sk" role="radiogroup" aria-label="' + esc(d.aspek[i]) + '">' + [1, 2, 3, 4, 5].map(n => '<label><input type="radio" name="nl' + i + '" value="' + n + '"' + (v === n ? ' checked' : '') + (isi ? '' : ' disabled') + '><i>' + n + '</i></label>').join('') + '</div></div>';
+  modal({ title: isi ? 'Penilaian kinerja' : 'Hasil penilaian', wide: true, sticky: isi,
+    body: info + (isi ? '<div class="nl-ket">1 = sangat kurang · 5 = sangat baik</div>' : '<div class="nl-ket">Dinilai ' + esc(d.penilai) + ' · ' + esc(fmtDate(d.diisi)) + ' · <b>Skor ' + d.skor + '</b></div>') + d.aspek.map((a, i) => skala(i, d.nilai[i])).join('') +
+      fldHtml('nl-r', 'Rekomendasi', isi ? sel('nl-r', [['', '— Pilih —']].concat(d.pilihan.map(x => [x, x])), '') : inp('nl-r', d.rekomendasi, 'text', 'disabled')) +
+      fldHtml('nl-c', 'Catatan untuk HR', '<textarea class="in" id="nl-c" maxlength="600" rows="3"' + (isi ? '' : ' disabled') + '>' + esc(d.catatan) + '</textarea>'),
+    actions: isi ? [{ label: 'Nanti', onClick: () => true }, { label: 'Kirim penilaian', cls: 'primary', latar: true, onClick: async m => {
+      const nilai = d.aspek.map((a, i) => Number(($('input[name=nl' + i + ']:checked', m.el) || {}).value || 0)), rek = val('nl-r', m.el), cat = val('nl-c', m.el);
+      if (nilai.some(x => !x)) { toast('Beri nilai untuk semua aspek.', 'err'); return false; }
+      if (!rek) { toast('Pilih rekomendasi.', 'err'); return false; }
+      if (!cat) { toast('Tulis catatan singkat untuk HR.', 'err'); return false; }
+      await api('nilai.submit', { id, nilai, rekomendasi: rek, catatan: cat });
+      if (S.boot.nilai) { S.boot.nilai = S.boot.nilai.filter(x => x.id !== id); bootSave(); }
+      $$('[data-nl-row="' + id + '"]').forEach(x => x.remove()); $$('.nl-card').forEach(c => { if (!$('[data-nl-row]', c)) c.remove(); });
+      toast('Penilaian terkirim. Terima kasih.', 'ok'); if (done) done(); return true;
+    } }] : [{ label: 'Tutup', onClick: () => true }] });
+}
+/* Kartu "penilaian menunggu" di beranda penilai. */
+function nilaiCard(el) {
+  const list = (S.boot && S.boot.nilai) || []; if (!list.length || !el || $('.nl-card', el)) return;
+  const c = document.createElement('div'); c.className = 'card nl-card';
+  c.innerHTML = '<h3 class="h-title">Penilaian kinerja menunggu Anda</h3>' + list.map(x => '<button type="button" class="nl-item" data-nl-row="' + x.id + '" data-nl="' + x.id + '"><span><b>' + esc(x.nama) + '</b><small>Kontrak berakhir ' + esc(fmtDate(x.berakhir)) + '</small></span><span class="chip amber">Isi</span></button>').join('');
+  const at = $('.m-body', el) || el, hero = $('.hero-ban', at);
+  if (hero && hero.parentNode === at) hero.after(c); else at.prepend(c);
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-nl]'); if (b) nilaiDlg(b.dataset.nl); });
+
 /* ============================ KONTRAK: HALAMAN PER KARYAWAN ============================ */
 VIEWS.ktrDet = {
   shell: 'd',
@@ -448,6 +479,8 @@ VIEWS.ktrDet = {
         '<div class="ktr-id"><h1>' + esc(h.nama) + '</h1><div class="ktr-job">' + esc(h.jabatan || 'Jabatan belum diisi') + (h.departemen ? ' · ' + esc(h.departemen) : '') + '</div><div class="ktr-meta"><span class="mono muted">' + esc(h.nik) + '</span>' + ktrBadge(cur ? cur.jenis : (h.status_kerja === 'Tetap' ? 'PKWTT' : 'PKWT'), cur ? cur.status : '') + '</div></div><div class="ktr-act">' +
         (h.status_kerja !== 'Tetap' ? '<button class="btn sm" id="kd-perm">' + ic('badge', 'sm') + 'Angkat tetap (PKWTT)</button>' : '') + '<button class="btn primary sm" id="kd-new">' + ic('plus', 'sm') + 'Catat kontrak baru</button></div></div>' +
         '<div class="grid2" style="align-items:start;margin-bottom:16px">' + curCard + progCard + '</div>' +
+        (h.penilaian ? '<div class="sect">Penilaian kinerja</div><div class="card" style="margin-bottom:16px">' + (h.penilaian.length ? h.penilaian.map(n => '<button type="button" class="nl-item" data-nl="' + n.id + '"><span><b>' + esc(n.status === 'Terisi' ? n.rekomendasi : 'Menunggu penilaian') + '</b><small>' + esc(n.penilai) + ' · ' + esc(n.jenis) + ' berakhir ' + esc(n.berakhir ? fmtDate(n.berakhir) : '-') + '</small></span><span class="chip ' + (n.status === 'Terisi' ? 'mint">Skor ' + n.skor : 'amber">Belum diisi') + '</span></button>').join('') : '<div class="muted" style="font-size:12.5px">Belum ada penilaian.</div>') +
+        (cur && cur.berakhir && cur.status === 'Aktif' && !(h.penilaian || []).some(n => n.status === 'Terisi' && n.berakhir === cur.berakhir) ? '<div style="margin-top:10px"><button type="button" class="btn sm primary" id="kd-nilai">' + ic('send', 'sm') + 'Kirim permintaan penilaian</button></div>' : '') + '</div>' : '') +
         '<div class="sect">Riwayat kontrak</div>' + tblWrap([['Jenis'], ['Mulai'], ['Berakhir'], ['Durasi'], ['Status'], ['Catatan'], ['', 'r']], rows || emptyRow(7, 'Belum ada catatan kontrak.'));
     };
     const byId = id => h.items.find(i => i.id === id);
@@ -456,7 +489,7 @@ VIEWS.ktrDet = {
       
       modal({ title: 'Atur kontrak', 
         body: '<div class="fgrid">' + fldHtml('e-j', 'Jenis', pk ? inp('e-j', 'PKWTT', 'text', 'disabled') : sel('e-j', opts.map(x => [x, x]), /^PKWT(-\d+)?$/.test(k.jenis) ? 'PKWT' : k.jenis)) + fldHtml('e-m', 'Mulai', inp('e-m', k.mulai || '', 'date')) + (pk ? '' : ktrDurFld('e') + fldHtml('e-b', 'Berakhir', inp('e-b', k.berakhir || '', 'date'))) + '</div>' + fldHtml('e-n', 'Catatan', inp('e-n', k.catatan || '', 'text', 'maxlength="200"')),
-        actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async m => { try {
+        actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', latar: true, onClick: async m => { try {
           const pl = { id: k.id, jenis: pk ? 'PKWTT' : val('e-j', m.el), mulai: val('e-m', m.el), berakhir: pk ? '' : val('e-b', m.el), catatan: val('e-n', m.el) };
           const r = await api('ktr.edit', pl); if (r.perluKonfirmasi) { if (!await confirmDlg('Melewati batas 5 tahun', r.pesan, 'Tetap Simpan', true)) return false; await api('ktr.edit', Object.assign({ konfirmasi: true }, pl)); }
           toast('Kontrak diperbarui.', 'ok'); draw(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
@@ -465,7 +498,7 @@ VIEWS.ktrDet = {
     const newDlg = () => {
       const today = todayStr();
       modal({ title: 'Catat kontrak baru', sub: h ? h.nama : '', body: '<div class="fgrid">' + fldHtml('c-j', 'Jenis', sel('c-j', jenisOpts.map(x => [x, x]), 'PKWT')) + fldHtml('c-m', 'Mulai', inp('c-m', today, 'date')) + ktrDurFld('c') + fldHtml('c-b', 'Berakhir', inp('c-b', '', 'date')) + '</div>' + fldHtml('c-n', 'Catatan', inp('c-n', '', 'text', 'maxlength="200"')),
-        actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async m => { try {
+        actions: [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', latar: true, onClick: async m => { try {
           const pl = { karyawan_id: empId, jenis: val('c-j', m.el), mulai: val('c-m', m.el), berakhir: val('c-b', m.el), catatan: val('c-n', m.el) };
           const r = await api('ktr.save', pl); if (r.perluKonfirmasi) { if (!await confirmDlg('Melewati batas 5 tahun', r.pesan, 'Tetap Simpan', true)) return false; await api('ktr.save', Object.assign({ konfirmasi: true }, pl)); }
           toast('Kontrak dicatat.', 'ok'); draw(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
@@ -479,8 +512,10 @@ VIEWS.ktrDet = {
         busy(b, async () => { await api('ktr.evaluate', { id: b.dataset.id, hasil: b.dataset.kev }); toast(lulus ? 'Probation lulus, karyawan diangkat tetap.' : 'Probation ditandai tidak lulus.', 'ok'); await draw(); });
     });
     on(el, 'click', '#kd-perm', async b => { if (await confirmDlg('Angkat menjadi karyawan tetap?', 'Status kerja berubah menjadi Tetap (PKWTT) dan tercatat di log audit.', 'Angkat Tetap')) busy(b, async () => { await api('ktr.permanent', { karyawan_id: empId }); toast('Karyawan diangkat tetap.', 'ok'); await draw(); }); });
+    on(el, 'click', '#kd-nilai', b => kirim(() => api('nilai.send', { karyawan_id: empId }), { btn: b, ok: r => { toast(r.emailMati ? 'Tugas penilaian dibuat untuk ' + r.penilai + ' (email dimatikan).' : 'Permintaan penilaian dikirim ke ' + r.penilai + '.', 'ok'); draw(); } }));
     el.innerHTML = back + loadingHtml(4);
     await draw();
+    if (p.baru) { p.baru = false; if (h) newDlg(); }
   }
 };
 /* ============================ PERUBAHAN PROFIL (HR) ============================ */

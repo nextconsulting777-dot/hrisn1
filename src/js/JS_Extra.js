@@ -119,11 +119,20 @@ function artFromFile(f, jenis) {
     im.src = u;
   });
 }
-async function saveArt(jenis, img) {
-  const r = await api('art.save', { jenis, gambar: img });
-  store('shr_art_' + jenis, img && img !== 'none' ? JSON.stringify({ v: r.v, img }) : null, true);
-  if (jenis === 'login') { window.__BRAND__ = window.__BRAND__ || {}; window.__BRAND__.loginV = r.v; store('shr_loginv', r.v || null, true); }
-  else { S.boot.cfg.banner_v = r.v; bootSave(); }
+/* Gambar langsung tampil di layar; unggah ke server menyusul. Gagal = kembali ke gambar sebelumnya. */
+function setArt(jenis, v, cache) {
+  store('shr_art_' + jenis, cache, true);
+  if (jenis === 'login') { window.__BRAND__ = window.__BRAND__ || {}; window.__BRAND__.loginV = v; store('shr_loginv', v || null, true); }
+  else { S.boot.cfg.banner_v = v; bootSave(); }
+}
+const ART_SEQ = {};
+function saveArt(jenis, img, redraw, msg) {
+  const lama = [artVer(jenis), store('shr_art_' + jenis) || null], n = ART_SEQ[jenis] = (ART_SEQ[jenis] || 0) + 1;
+  const isi = v => img && img !== 'none' ? JSON.stringify({ v, img }) : null, tmp = img === '' || img === 'none' ? img : 'baru' + Date.now();
+  setArt(jenis, tmp, isi(tmp)); redraw();
+  kirim(() => api('art.save', { jenis, gambar: img }), { msg,
+    ok: r => { if (ART_SEQ[jenis] === n) setArt(jenis, r.v, isi(r.v)); },
+    gagal: () => { if (ART_SEQ[jenis] === n) { setArt(jenis, lama[0], lama[1]); redraw(); } } });
 }
 VIEWS.brand = {
   shell: 'd',
@@ -141,10 +150,11 @@ VIEWS.brand = {
     draw();
     on(el, 'click', '#b-up', async () => { const f = await pickFile('image/png,image/jpeg,image/webp'); if (!f) return; try { logo = await logoFromFile(f); draw(); } catch (e) { toast(e.message, 'err'); } });
     on(el, 'click', '#b-del', () => { logo = ''; draw(); });
-    on(el, 'click', '#b-save', b => busy(b, async () => {
-      const r = await api('brand.save', { logo, favicon_url: val('b-fav', el) });
-      S.boot.cfg.logo = r.logo; applyBrand(); const nav = $('#nav'); toast('Logo & tampilan disimpan.', 'ok');
-    }));
+    on(el, 'click', '#b-save', b => {
+      const lama = S.boot.cfg.logo, p = { logo, favicon_url: val('b-fav', el) };
+      S.boot.cfg.logo = logo; applyBrand();
+      kirim(() => api('brand.save', p), { btn: b, msg: 'Logo & tampilan disimpan.', ok: r => { S.boot.cfg.logo = r.logo; applyBrand(); }, gagal: () => { S.boot.cfg.logo = lama; applyBrand(); } });
+    });
   }
 };
 

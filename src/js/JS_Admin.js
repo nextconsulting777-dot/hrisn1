@@ -174,7 +174,7 @@ async function empForm(id, done) {
     (canSal ? '<div class="sect">Komponen Gaji</div><div id="komps">' + (e.komponen || []).map(komp).join('') + '</div><button class="btn sm" id="add-komp" type="button">' + ic('plus') + 'Tambah komponen</button>' : '') + '</div>';
   const m = modal({ title: id ? 'Edit Data Karyawan' : 'Tambah Karyawan', wide: true, sticky: true, body, actions: [
     { label: 'Batal' },
-    { label: 'Simpan', cls: 'primary', close: false, onClick: async (mm) => {
+    { label: 'Simpan', cls: 'primary', latar: true, onClick: async (mm) => {
       const data = {}; $$('[data-k]', mm.el).forEach(i => { data[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.value.trim(); });
       const payload = { data };
       data.extra = {}; $$('.xrow', mm.el).forEach(r => { const k = $('[data-x="k"]', r).value.trim(), v = $('[data-x="v"]', r).value.trim(); if (k) data.extra[k] = v; });
@@ -186,7 +186,7 @@ async function empForm(id, done) {
       if (r && r.sheet) toast(r.sheet.ok ? 'Tersimpan & ditulis ke Google Sheet tertaut.' : r.sheet.pesan, r.sheet.ok ? 'ok' : 'err');
       if (r && r.tempPassword) passwordDlg({ id: r.id, nama: payload.nama, nik: payload.nik, email: payload.email }, r.tempPassword, null, 'Karyawan tersimpan');
       else toast('Data karyawan tersimpan.', 'ok');
-      return false;
+      return true;
     } }] });
   m.el.addEventListener('change', ev => {
     if (ev.target.id === 'f-dept') $('#f-dept-new', m.el).style.display = ev.target.value === '__baru' ? '' : 'none';
@@ -320,7 +320,14 @@ VIEWS.empDetail = {
       const sec = document.createElement('div'); sec.className = 'card abs-set';
       sec.innerHTML = '<h3 class="h-title">Pengaturan Absensi</h3><div class="abs-row"><div class="field"><label class="f" for="d-lok">Lokasi absen</label><select class="in" id="d-lok">' + e.lokasiOpts.map(l => '<option value="' + esc(l.id) + '"' + (l.id === e.lokasi_id ? ' selected' : '') + '>' + esc(l.nama) + '</option>').join('') + '</select></div><label class="sw-row"><span>Boleh absen WFA / WFH</span><input type="checkbox" class="sw" id="d-wfa"' + (e.absen_luar ? ' checked' : '') + '></label></div>';
       const head = el.children[1]; if (head) head.after(sec); else el.appendChild(sec);
-      sec.addEventListener('change', async () => { try { const r = await api('emp.setAbsen', { id: e.id, lokasi_id: $('#d-lok', sec).value, absen_luar: $('#d-wfa', sec).checked }); Object.assign(e, r); toast('Pengaturan absensi disimpan.', 'ok'); } catch (er) { if (er.code !== 'LOGIN') toast(er.message, 'err'); } });
+      sec.addEventListener('change', () => { const lok = $('#d-lok', sec), wfa = $('#d-wfa', sec), baru = { id: e.id, lokasi_id: lok.value, absen_luar: wfa.checked }; kirim(() => api('emp.setAbsen', baru), { msg: 'Pengaturan absensi disimpan.', ok: r => Object.assign(e, r), gagal: () => { lok.value = e.lokasi_id || ''; wfa.checked = !!e.absen_luar; } }); });
+    }
+    if (S.boot.user.isAdmin && e.kontrak && modulOk('ktr')) {
+      const k = e.kontrak, c = document.createElement('button'); c.type = 'button'; c.className = 'card ktr-mini';
+      const teks = k.ada ? '<b>' + esc(k.jenis) + (k.status === 'Aktif' ? '' : ' · ' + esc(k.status)) + '</b><small>' + esc(fmtDate(k.mulai)) + ' – ' + (k.berakhir ? esc(fmtDate(k.berakhir)) : 'tidak terbatas') + '</small>' : '<b>Belum ada kontrak</b><small>Klik untuk membuat kontrak</small>';
+      c.innerHTML = '<span class="si">' + ic('badge') + '</span><span class="grow"><span class="muted" style="font-size:11.5px">Kontrak</span>' + teks + '</span>' + (k.ada && k.sisa !== null && k.status === 'Aktif' && k.sisa <= 30 ? '<span class="chip ' + (k.sisa < 0 ? 'red">Sudah lewat' : 'amber">' + k.sisa + ' hari lagi') + '</span>' : '') + '<span class="btn sm' + (k.ada ? '' : ' primary') + '">' + (k.ada ? 'Buka' : 'Buat kontrak') + '</span>';
+      c.onclick = () => go('ktrDet', { id: e.id, baru: !k.ada && e.aktif });
+      const head = el.children[1]; if (head) head.after(c); else el.appendChild(c);
     }
     on(el, 'click', '[data-sppdf]', b => busy(b, async () => saveFile(await api('sp.pdf', { id: b.dataset.sppdf }))));
     on(el, 'click', '[data-doc]', b => busy(b, async () => { const f = await api('doc.download', { id: b.dataset.doc }); if (f.url) window.open(f.url, '_blank', 'noopener'); else download(f.name, f.mime, f.data); }));
@@ -445,11 +452,17 @@ VIEWS.set = {
     if (!S.boot.user.isSuper) { el.innerHTML = '<div class="empty">Hanya Super Admin yang dapat membuka pengaturan.</div>'; return; }
     el.innerHTML = loadingHtml(6);
     const d = await apiRetry('set.get'); const c = d.cfg, pr = d.params, L = d.lisensi;
+    if (S.setPend) { Object.assign(c, S.setPend.cfg); Object.assign(pr, S.setPend.params); }
     const f = (k, lb, v, ex) => '<div class="field"><label class="f">' + lb + '</label><input class="in" data-c="' + k + '" value="' + esc(v) + '" ' + (ex || '') + '></div>';
     const pf = (k, lb, v) => '<div class="tile"><div class="lb">' + lb + '</div><input class="in mono" data-p="' + k + '" inputmode="decimal" value="' + esc(v) + '" style="margin-top:6px"></div>';
     const ART = { login: ['Gambar Login', '1344 × 756 px (melebar 16:9). Objek utama di sisi kanan.'], header: ['Gambar Header Karyawan', '1600 × 420 px (melebar). Objek utama di kanan atau tengah, tulisan ada di kiri.'] };
+    const artMock = (j, hp) => {
+      if (j === 'header') return '<div class="art-mock">' + heroBanner('Halo, ' + String(S.boot.user.nama).split(' ')[0], 'Semangat bekerja', '', hp ? 'm' : '') + '</div>';
+      const k = artKind(j);
+      return '<div class="lg-mock ' + k + (hp ? ' hp' : '') + '">' + (k === 'none' ? '' : '<div class="i"><img alt="" src="' + esc(artSrc(j)) + '"></div>') + '<div class="f"><b></b><i></i><i></i><u></u></div></div>';
+    };
     const artCard = j => { const k = artKind(j), badge = k === 'own' ? 'Gambar perusahaan' : k === 'none' ? 'Tanpa gambar' : 'Bawaan';
-      return kartu(ART[j][0], '<div class="art-prev ap-' + j + '">' + (k === 'none' ? '<span>Tanpa gambar</span>' : '<img alt="" src="' + esc(artSrc(j)) + '">') + '</div>' +
+      return kartu(ART[j][0], '<div class="art-duo"><figure><figcaption>Komputer</figcaption>' + artMock(j, false) + '</figure><figure class="hp"><figcaption>HP</figcaption>' + artMock(j, true) + '</figure></div>' +
         '<div class="art-info">' + ic('image', 'sm') + '<span>Ukuran: <b>' + ART[j][1].split('.')[0] + '</b>.' + ART[j][1].slice(ART[j][1].indexOf('.') + 1) + ' JPG, PNG, atau WebP; diperkecil otomatis.</span></div>' +
         '<div class="art-acts"><button type="button" class="btn primary" data-art-up="' + j + '">' + ic('upload', 'sm') + 'Unggah gambar</button><button type="button" class="btn" data-art-set="' + j + '" data-v=""' + (k === 'def' ? ' disabled' : '') + '>Pakai bawaan</button><button type="button" class="btn danger" data-art-set="' + j + '" data-v="none"' + (k === 'none' ? ' disabled' : '') + '>Hapus</button></div>', '<span class="chip">' + badge + '</span>'); };
     const sw = (k, label, on_) => '<label class="sw-row"><span>' + label + '</span><input type="checkbox" class="sw" data-c="' + k + '"' + (on_ ? ' checked' : '') + '></label>';
@@ -473,7 +486,7 @@ VIEWS.set = {
       panel('payroll',
         kartu('Iuran BPJS', bpjs) +
         kartu('PPh 21', '<div class="grid2">' + sl('pph_metode', 'Metode', c.pph_metode, [['TER', 'TER bulanan + penyesuaian akhir tahun']]) + '</div>')) +
-      panel('notif', kartu('Email', sw('email_keputusan', 'Email karyawan saat pengajuan disetujui / ditolak', c.email_keputusan) + '<div style="margin-top:14px">' + f('app_url', 'Alamat aplikasi untuk tautan email (GitHub Pages)', c.app_url || (window.NEXTONE_API ? location.origin + location.pathname : ''), 'placeholder="https://nama.github.io/nextone/"') + '</div>')) +
+      panel('notif', (modulOk('ktr') ? kartu('Kontrak Akan Berakhir', sw('nilai_kontrak', 'Kirim email pemberitahuan', c.nilai_kontrak) + '<div class="ke-lbl">Penerima</div><div class="ke-grid">' + [['ke_atasan', 'Atasan langsung'], ['ke_hr', 'HR Admin'], ['ke_super', 'Super Admin'], ['ke_karyawan', 'Karyawan ybs.']].map(x => '<label class="check"><input type="checkbox" data-c="' + x[0] + '"' + (c[x[0]] ? ' checked' : '') + '> ' + x[1] + '</label>').join('') + '</div><div class="grid2" style="margin-top:12px">' + f('kontrak_cc', 'Email tambahan (pisahkan dengan koma)', c.kontrak_cc, 'placeholder="direksi@perusahaan.com"') + f('nilai_hari', 'Dikirim berapa hari sebelum berakhir', c.nilai_hari, 'inputmode="numeric"') + (S.boot.modul.indexOf('penilaian') >= 0 ? sl('nilai_penilai', 'Pengisi penilaian kinerja', c.nilai_penilai, [['atasan', 'Atasan langsung'], ['hr', 'HR Admin']].concat((d.penilaiOpts || []).map(o => [o[0], esc(o[1])]))) : '') + '</div>') : '') + kartu('Email', sw('email_keputusan', 'Email karyawan saat pengajuan disetujui / ditolak', c.email_keputusan) + '<div style="margin-top:14px">' + f('app_url', 'Alamat aplikasi untuk tautan email (GitHub Pages)', c.app_url || (window.NEXTONE_API ? location.origin + location.pathname : ''), 'placeholder="https://nama.github.io/nextone/"') + '</div>')) +
       panel('gambar', ['login', 'header'].map(j => '<div data-art="' + j + '">' + artCard(j) + '</div>').join('')) +
       panel('sistem',
         kartu('Lisensi', kv([['Paket', esc((L.paket || (L.mode === 'percobaan' ? 'Masa percobaan' : 'Belum diketahui')) + (L.maks && L.paket ? ' (maks. ' + L.maks + ' karyawan)' : ''))], ['Kunci', esc(L.kunci || '-')], ['Berlaku', esc(L.sampai ? 'Aktif s/d ' + fmtDate(L.sampai) : (L.mode === 'aktif' ? 'Aktif selamanya' : '-'))], ['Fitur', esc(L.fitur ? L.fitur.length + ' fitur: ' + L.fitur.join(', ') : 'Semua fitur')], ['Validasi terakhir', esc(L.validasi ? fmtStamp(L.validasi) : '-')]]) +
@@ -486,9 +499,9 @@ VIEWS.set = {
 
     on(el, 'click', '.set-tabs [data-tab]', b => { $$('.set-tabs [data-tab]', el).forEach(x => x.classList.toggle('on', x === b)); $$('[data-panel]', el).forEach(x => { x.hidden = x.dataset.panel !== b.dataset.tab; }); if (map) setTimeout(() => map && map.invalidateSize(), 50); });
     const artRedraw = j => { const box = $('[data-art="' + j + '"]', el); if (box) box.innerHTML = artCard(j); };
-    ['login', 'header'].forEach(async j => { const v = j === 'header' ? (S.boot.cfg.banner_v || '') : null; try { const d = await api('art.get', { jenis: j }); if (d.gambar) store('shr_art_' + j, JSON.stringify({ v: d.v, img: d.gambar }), true); if (j === 'header') S.boot.cfg.banner_v = d.v; else { window.__BRAND__ = window.__BRAND__ || {}; window.__BRAND__.loginV = d.v; store('shr_loginv', d.v || null, true); } artRedraw(j); } catch (e) { /* pakai yang tersimpan */ } });
-    on(el, 'click', '[data-art-up]', b => { const j = b.dataset.artUp, f = document.createElement('input'); f.type = 'file'; f.accept = 'image/jpeg,image/png,image/webp'; f.onchange = () => { if (f.files[0]) busy(b, async () => { try { await saveArt(j, await artFromFile(f.files[0], j)); artRedraw(j); toast('Gambar disimpan.', 'ok'); } catch (e) { if (e.code !== 'LOGIN') toast(e.message, 'err'); } }); }; f.click(); });
-    on(el, 'click', '[data-art-set]', async b => { const j = b.dataset.artSet, v = b.dataset.v; if (v === 'none' && !await confirmDlg('Hapus gambar?', 'Tampil tanpa gambar. Bisa diunggah lagi kapan saja.', 'Hapus', true)) return; busy(b, async () => { try { await saveArt(j, v); artRedraw(j); toast(v ? 'Gambar dihapus.' : 'Kembali ke gambar bawaan.', 'ok'); } catch (e) { if (e.code !== 'LOGIN') toast(e.message, 'err'); } }); });
+    ['login', 'header'].forEach(async j => { const v = j === 'header' ? (S.boot.cfg.banner_v || '') : null; try { const d = await api('art.get', { jenis: j }); if (PENDING) return; if (d.gambar) store('shr_art_' + j, JSON.stringify({ v: d.v, img: d.gambar }), true); if (j === 'header') S.boot.cfg.banner_v = d.v; else { window.__BRAND__ = window.__BRAND__ || {}; window.__BRAND__.loginV = d.v; store('shr_loginv', d.v || null, true); } artRedraw(j); } catch (e) { /* pakai yang tersimpan */ } });
+    on(el, 'click', '[data-art-up]', b => { const j = b.dataset.artUp, f = document.createElement('input'); f.type = 'file'; f.accept = 'image/jpeg,image/png,image/webp'; f.onchange = async () => { if (!f.files[0]) return; try { saveArt(j, await artFromFile(f.files[0], j), () => artRedraw(j), 'Gambar disimpan.'); } catch (e) { toast(e.message, 'err'); } }; f.click(); });
+    on(el, 'click', '[data-art-set]', async b => { const j = b.dataset.artSet, v = b.dataset.v; if (v === 'none' && !await confirmDlg('Hapus gambar?', 'Tampil tanpa gambar. Bisa diunggah lagi kapan saja.', 'Hapus', true)) return; saveArt(j, v, () => artRedraw(j), v ? 'Gambar dihapus.' : 'Kembali ke gambar bawaan.'); });
     /* peta */
     const coord = () => { const m = String($('#s-coord', el).value).split(/[,;\s]+/).map(Number); return m.length >= 2 && isFinite(m[0]) && isFinite(m[1]) && Math.abs(m[0]) <= 90 && Math.abs(m[1]) <= 180 ? [m[0], m[1]] : null; };
     const rad = () => Math.max(10, Number($('[data-c="radius"]', el).value) || 100);
@@ -509,13 +522,14 @@ VIEWS.set = {
       if (!navigator.geolocation) { toast('Perangkat tidak mendukung GPS.', 'err'); return res(); }
       navigator.geolocation.getCurrentPosition(pos => { setPt(pos.coords.latitude, pos.coords.longitude, true); res(); }, () => { toast('Lokasi tidak dapat diakses. Izinkan akses lokasi di browser.', 'err'); res(); }, { enableHighAccuracy: true, timeout: 10000 });
     })));
-    on(el, 'click', '#s-save', b => busy(b, async () => {
+    on(el, 'click', '#s-save', () => {
       const q = coord(); if (!q) { toast('Koordinat tidak valid. Format: -6.2297, 106.8295', 'err'); return; }
       const cfg = {}; $$('[data-c]', el).forEach(i => { if (i.dataset.c === 'coord') return; cfg[i.dataset.c] = i.type === 'checkbox' ? i.checked : i.value.trim(); });
       cfg.office_lat = q[0]; cfg.office_lng = q[1];
       const params = {}; $$('[data-p]', el).forEach(i => { params[i.dataset.p] = i.value.trim().replace(',', '.'); });
-      await api('set.save', { cfg, params }); toast('Pengaturan tersimpan.', 'ok');
-    }));
+      const pend = S.setPend = { cfg, params }, lepas = () => { if (S.setPend === pend) S.setPend = null; };
+      kirim(() => api('set.save', pend), { msg: 'Pengaturan disimpan.', ok: lepas, gagal: lepas });
+    });
     on(el, 'click', '#s-lic', b => busy(b, async () => { const k = $('#s-key', el).value.trim(); if (!k) { toast('Isi kunci lisensi.', 'err'); return; } await api('set.license', { key: k }); toast('Kunci lisensi disimpan.', 'ok'); go('set'); }));
     on(el, 'click', '#s-val', b => busy(b, async () => { const r = await api('set.validate'); toast((r && r.pesan) || 'Validasi lisensi selesai.', 'ok'); go('set'); }));
   }

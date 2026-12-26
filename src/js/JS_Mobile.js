@@ -400,11 +400,7 @@ VIEWS.cuti = {
         }, 250);
         $('#c-jenis').onchange = sync; $('#c-mulai').onchange = () => { if ($('#c-selesai').value < $('#c-mulai').value || sel().pakaiJam) $('#c-selesai').value = $('#c-mulai').value; recalc(); }; $('#c-selesai').onchange = recalc; sync();
         $('#c-lamp').onclick = async () => { const fl = await pickFile('image/*,application/pdf'); if (!fl) return; try { lamp = await readFile(fl, 5); $('#c-lamp-t').textContent = lamp.name + ' · ' + kb(lamp.size); } catch (x) { toast(x.message, 'err'); } };
-        $('#c-send').onclick = e => busy(e.currentTarget, async () => {
-          const j = sel();
-          const r = await api('lv.submit', { kind: 'cuti', jenis_id: j.id, mulai: $('#c-mulai').value, selesai: $('#c-selesai').value, jam_mulai: $('#c-jam').classList.contains('hide') ? '' : $('#c-jm').value, jam_selesai: $('#c-jam').classList.contains('hide') ? '' : $('#c-js').value, alasan: $('#c-alasan').value, lampiran: lamp });
-          toast('Pengajuan terkirim ke ' + r.approver + '.', 'ok'); lamp = null; await refreshAll();
-        });
+        $('#c-send').onclick = e => { const j = sel(), p = { kind: 'cuti', jenis_id: j.id, mulai: $('#c-mulai').value, selesai: $('#c-selesai').value, jam_mulai: $('#c-jam').classList.contains('hide') ? '' : $('#c-jm').value, jam_selesai: $('#c-jam').classList.contains('hide') ? '' : $('#c-js').value, alasan: $('#c-alasan').value, lampiran: lamp }; kirim(() => api('lv.submit', p), { btn: e.currentTarget, ok: r => { toast('Pengajuan terkirim ke ' + r.approver + '.', 'ok'); lamp = null; refreshAll(); } }); };
       } else if (tab === 'lembur') {
         f.innerHTML = '<div class="card"><div class="field"><label class="f" for="l-tgl">Tanggal Lembur</label><input class="in" type="date" id="l-tgl" value="' + today + '"></div>' +
           '<div class="grid2"><div class="field"><label class="f" for="l-jm">Jam Mulai</label><input class="in" type="time" id="l-jm" value="17:00"></div><div class="field"><label class="f" for="l-js">Jam Selesai</label><input class="in" type="time" id="l-js" value="19:00"></div></div>' +
@@ -413,20 +409,14 @@ VIEWS.cuti = {
           '<button class="btn primary block lg" id="l-send">' + ic('send') + 'Kirim Pengajuan</button><div class="muted" style="text-align:center;font-size:11.5px;margin-top:8px">Diteruskan ke: <b>' + esc(meta.approver) + '</b></div></div>';
         const calc = () => { let a = $('#l-jm').value, b = $('#l-js').value; if (!a || !b) return; let m = (+b.slice(0, 2)) * 60 + (+b.slice(3)) - ((+a.slice(0, 2)) * 60 + (+a.slice(3))); if (m <= 0) m += 1440; $('#l-est').textContent = (Math.round(m / 6) / 10) + ' jam'; };
         $('#l-jm').onchange = calc; $('#l-js').onchange = calc; calc();
-        $('#l-send').onclick = e => busy(e.currentTarget, async () => {
-          const r = await api('lv.submit', { kind: 'lembur', tanggal: $('#l-tgl').value, jam_mulai: $('#l-jm').value, jam_selesai: $('#l-js').value, alasan: $('#l-alasan').value });
-          toast('Pengajuan lembur terkirim ke ' + r.approver + '.', 'ok'); await refreshAll();
-        });
+        $('#l-send').onclick = e => { const p = { kind: 'lembur', tanggal: $('#l-tgl').value, jam_mulai: $('#l-jm').value, jam_selesai: $('#l-js').value, alasan: $('#l-alasan').value }; kirim(() => api('lv.submit', p), { btn: e.currentTarget, ok: r => { toast('Pengajuan lembur terkirim ke ' + r.approver + '.', 'ok'); refreshAll(); } }); };
       } else {
         f.innerHTML = '<div class="card"><div class="banner amber" style="margin-bottom:12px">' + ic('warn') + '<span>Lupa absen atau salah catat? Isi jam yang benar. Atasan akan memverifikasi sebelum absensi diperbarui (ditandai <b>Koreksi</b>).</span></div>' +
           '<div class="field"><label class="f" for="k-tgl">Tanggal</label><input class="in" type="date" id="k-tgl" max="' + today + '" value="' + today + '"></div>' +
           '<div class="grid2"><div class="field"><label class="f" for="k-jm">Jam Masuk</label><input class="in" type="time" id="k-jm" value="08:00"></div><div class="field"><label class="f" for="k-js">Jam Pulang</label><input class="in" type="time" id="k-js" value="17:00"></div></div>' +
           '<div class="field"><label class="f" for="k-alasan">Alasan</label><textarea class="in" id="k-alasan" placeholder="Mis. lupa absen, GPS bermasalah"></textarea></div>' +
           '<button class="btn primary block lg" id="k-send">' + ic('send') + 'Kirim Permintaan</button><div class="muted" style="text-align:center;font-size:11.5px;margin-top:8px">Diteruskan ke: <b>' + esc(meta.approver) + '</b></div></div>';
-        $('#k-send').onclick = e => busy(e.currentTarget, async () => {
-          const r = await api('lv.submit', { kind: 'koreksi', tanggal: $('#k-tgl').value, jam_masuk: $('#k-jm').value, jam_pulang: $('#k-js').value, alasan: $('#k-alasan').value });
-          toast('Permintaan koreksi terkirim ke ' + r.approver + '.', 'ok'); await refreshAll();
-        });
+        $('#k-send').onclick = e => { const p = { kind: 'koreksi', tanggal: $('#k-tgl').value, jam_masuk: $('#k-jm').value, jam_pulang: $('#k-js').value, alasan: $('#k-alasan').value }; kirim(() => api('lv.submit', p), { btn: e.currentTarget, ok: r => { toast('Permintaan koreksi terkirim ke ' + r.approver + '.', 'ok'); refreshAll(); } }); };
       }
     }
     async function loadHist() {
@@ -480,6 +470,7 @@ VIEWS.profil = {
     const p = await api('profile.get');
     el.innerHTML = '<div class="m-top"><button class="backbtn" data-back aria-label="Kembali">' + ic('back') + '</button><b style="font-size:17px;margin-left:4px">Profil &amp; Dokumen</b><div class="grow"></div><span class="chip mint">' + (p.aktif ? 'Aktif' : 'Nonaktif') + '</span></div>' +
       '<div class="m-body" style="margin-top:8px"><div class="card"><div class="row" style="gap:14px"><button class="phbtn" id="prof-photo" aria-label="Ubah foto profil">' + avatarHtml('lg', p.initials, p.foto) + '<span class="phcam">' + ic('camera', 'sm') + '</span></button><div><b style="font-size:19px">' + esc(p.nama) + '</b><div class="muted" style="font-size:12.5px">' + esc(p.jabatan) + ' · ' + esc(p.departemen) + '</div><div class="mono muted" style="font-size:11.5px;margin-top:2px">NIK ' + esc(p.nik) + ' · ' + esc(p.status_kerja) + '</div></div></div></div>' +
+      (p.kontrak && p.kontrak.ada ? '<div class="card"><div class="h-title" style="margin-bottom:6px">Kontrak Saya</div><div class="kv"><span>Jenis</span><span>' + esc(p.kontrak.jenis) + '</span></div><div class="kv"><span>Mulai</span><span>' + esc(fmtDate(p.kontrak.mulai)) + '</span></div><div class="kv"><span>Berakhir</span><span>' + (p.kontrak.berakhir ? esc(fmtDate(p.kontrak.berakhir)) : 'Tidak terbatas') + '</span></div></div>' : '') +
       '<div id="prof-edit-box"></div><div class="card"><div class="status-row"><div class="h-title" style="margin-bottom:6px">Informasi Karyawan</div><button class="btn sm" id="prof-edit">' + ic('edit', 'sm') + 'Ubah Data Saya</button></div>' +
       [['Email Kerja', p.email], ['Nomor HP', p.hp || '-'], ['Atasan Langsung', p.atasan || '-'], ['Status PTKP', p.ptkp], ['Rekening Gaji', (p.bank || '-') + ' · ' + (p.no_rekening || '-')], ['Masa Kerja', p.masa_kerja]].map(r => '<div class="kv"><span>' + r[0] + '</span><span class="' + (r[0] === 'Rekening Gaji' || r[0] === 'Nomor HP' ? 'mono' : '') + '">' + esc(r[1]) + '</span></div>').join('') + '</div>' +
       (S.boot.face && S.boot.face.tersedia && S.boot.face.aktif ? '<button class="listrow" id="prof-face"><span class="grow"><b style="display:block">Pengenalan Wajah</b><span class="muted" style="font-size:12px">' + (S.boot.face.terdaftar ? 'Wajah sudah terdaftar · ketuk untuk daftar ulang' : 'Belum terdaftar · wajib untuk absen') + '</span></span>' + ic('chevr') + '</button>' : '') +
@@ -536,7 +527,7 @@ async function profEditDlg(done) {
   };
   modal({ title: 'Ubah Data Saya', wide: true, sticky: true,
     body: (r.pending ? '<div class="tahap atasan" style="margin-bottom:10px">Ada pengajuan yang masih menunggu HR. Mengirim ulang akan menggantikannya.</div>' : '') + '<div class="grid2">' + r.fields.map(row).join('') + '</div>',
-    actions: [{ label: 'Batal', onClick: () => true }, { label: 'Kirim ke HR', cls: 'primary', onClick: async m => {
+    actions: [{ label: 'Batal', onClick: () => true }, { label: 'Kirim ke HR', cls: 'primary', latar: true, onClick: async m => {
       const data = {}; r.fields.forEach(f => { const e = $('#pe-' + f.k, m.el); if (e) data[f.k] = e.value.trim(); });
       try { const x = await api('profile.edit.submit', { data }); toast(x.jumlah + ' perubahan dikirim ke HR untuk disetujui.', 'ok'); if (done) done(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
 }
