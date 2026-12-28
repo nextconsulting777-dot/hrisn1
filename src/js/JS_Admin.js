@@ -317,17 +317,25 @@ VIEWS.empDetail = {
     on(el, 'click', '#d-reset', () => resetPwDlg(e));
     on(el, 'click', '#d-see', () => faceViewDlg(e.id, e.nama));
     if (S.boot.user.isAdmin && e.aktif && e.lokasiOpts) {
-      const sec = document.createElement('div'); sec.className = 'card abs-set';
-      sec.innerHTML = '<h3 class="h-title">Pengaturan Absensi</h3><div class="abs-row"><div class="field"><label class="f" for="d-lok">Lokasi absen</label><select class="in" id="d-lok">' + e.lokasiOpts.map(l => '<option value="' + esc(l.id) + '"' + (l.id === e.lokasi_id ? ' selected' : '') + '>' + esc(l.nama) + '</option>').join('') + '</select></div><label class="sw-row"><span>Akses absensi WFH / WFA</span><input type="checkbox" class="sw" id="d-wfa"' + (e.absen_luar ? ' checked' : '') + '></label></div>';
-      const head = el.children[1]; if (head) head.after(sec); else el.appendChild(sec);
-      sec.addEventListener('change', () => { const lok = $('#d-lok', sec), wfa = $('#d-wfa', sec), baru = { id: e.id, lokasi_id: lok.value, absen_luar: wfa.checked }; kirim(() => api('emp.setAbsen', baru), { msg: 'Pengaturan absensi disimpan.', ok: r => Object.assign(e, r), gagal: () => { lok.value = e.lokasi_id || ''; wfa.checked = !!e.absen_luar; } }); });
+      const sec = document.createElement('div'); sec.className = 'card abs-set'; let dipilih = (e.lokasi_absen || [e.lokasi_id || 'utama']).slice(), antre = Promise.resolve();
+      sec.innerHTML = '<h3 class="h-title">Pengaturan Absensi</h3><div class="field"><label class="f">Lokasi absen</label><div class="lok-pick">' + e.lokasiOpts.map(l => '<label class="lok-chip"><input type="checkbox" name="lok" value="' + esc(l.id || 'utama') + '"' + (dipilih.indexOf(l.id || 'utama') >= 0 ? ' checked' : '') + '><span>' + esc(l.nama) + '</span></label>').join('') + '</div></div><label class="sw-row"><span>Akses absensi WFH / WFA</span><input type="checkbox" class="sw" id="d-wfa"' + (e.absen_luar ? ' checked' : '') + '></label>';
+      el.appendChild(sec);
+      sec.addEventListener('change', ev => {
+        const cek = $$('[name=lok]', sec).filter(x => x.checked).map(x => x.value), wfa = $('#d-wfa', sec);
+        if (!cek.length) { ev.target.checked = true; return toast('Pilih minimal satu lokasi absen.', 'err'); }
+        const utama = dipilih[0];   /* penempatan tetap di urutan pertama selama masih dicentang */
+        cek.sort((a, b) => (b === utama) - (a === utama)); dipilih = cek;
+        const baru = { id: e.id, lokasi: cek, absen_luar: wfa.checked };
+        kirim(() => (antre = antre.catch(() => {}).then(() => api('emp.setAbsen', baru))), { msg: 'Pengaturan absensi disimpan.', ok: r => Object.assign(e, r),
+          gagal: () => { dipilih = (e.lokasi_absen || [e.lokasi_id || 'utama']).slice(); $$('[name=lok]', sec).forEach(x => { x.checked = dipilih.indexOf(x.value) >= 0; }); wfa.checked = !!e.absen_luar; } });
+      });
     }
     if (S.boot.user.isAdmin && e.kontrak && modulOk('ktr')) {
       const k = e.kontrak, c = document.createElement('button'); c.type = 'button'; c.className = 'card ktr-mini';
       const teks = k.ada ? '<b>' + esc(k.jenis) + (k.status === 'Aktif' ? '' : ' · ' + esc(k.status)) + '</b><small>' + esc(fmtDate(k.mulai)) + ' – ' + (k.berakhir ? esc(fmtDate(k.berakhir)) : 'tidak terbatas') + '</small>' : '<b>Belum ada kontrak</b><small>Klik untuk membuat kontrak</small>';
       c.innerHTML = '<span class="si">' + ic('badge') + '</span><span class="grow"><span class="muted" style="font-size:11.5px">Kontrak</span>' + teks + '</span>' + (k.ada && k.sisa !== null && k.status === 'Aktif' && k.sisa <= 30 ? '<span class="chip ' + (k.sisa < 0 ? 'red">Sudah lewat' : 'amber">' + k.sisa + ' hari lagi') + '</span>' : '') + '<span class="btn sm' + (k.ada ? '' : ' primary') + '">' + (k.ada ? 'Buka' : 'Buat kontrak') + '</span>';
       c.onclick = () => go('ktrDet', { id: e.id, baru: !k.ada && e.aktif });
-      const head = $('.abs-set', el) || el.children[1]; if (head) head.after(c); else el.appendChild(c);
+      el.appendChild(c);
     }
     on(el, 'click', '[data-sppdf]', b => busy(b, async () => saveFile(await api('sp.pdf', { id: b.dataset.sppdf }))));
     on(el, 'click', '[data-doc]', b => busy(b, async () => { const f = await api('doc.download', { id: b.dataset.doc }); if (f.url) window.open(f.url, '_blank', 'noopener'); else download(f.name, f.mime, f.data); }));
@@ -369,68 +377,232 @@ VIEWS.att = {
 VIEWS.req = { shell: 'd', render: el => renderApprovals(el, true) };
 
 /* ============================ PAYROLL ============================ */
+const rpNum = v => Number(String(v == null ? '' : v).replace(/\D/g, '')) || 0;
+const rpFmt = n => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+/* Angka dari berkas CSV: "Rp 1.500.000", "1500000,00", "1,500,000" dibaca sama; selain itu dikembalikan NaN. */
+function csvNum(v) { let s = String(v == null ? '' : v).replace(/^'/, '').replace(/rp|\s/gi, ''); s = s.replace(/[.,]00?$/, '').replace(/[.,](?=\d{3}(\D|$))/g, ''); return /^\d+$/.test(s) ? Number(s) : NaN; }
+function saveCsv(name, head, rows) {
+  const cell = v => { let s = String(v == null ? '' : v); if (typeof v === 'string' && /^[=+\-@]/.test(s)) s = "'" + s; return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  download(name, 'text/csv;charset=utf-8', '\ufeff' + [head].concat(rows).map(r => r.map(cell).join(',')).join('\r\n'), true);
+}
+const payIco = (n, label, attr) => '<button type="button" class="btn sm ico" title="' + esc(label) + '" aria-label="' + esc(label) + '" ' + attr + '>' + ic(n, 'sm') + '</button>';
+const payBtn = (id, icon, label, cls) => '<button type="button" class="btn sm ' + (cls || '') + '" id="' + id + '">' + (icon ? ic(icon, 'sm') : '') + label + '</button>';
+
+/* Daftar karyawan bercentang dengan pencarian. rows: {id, nama, sub, kanan, off} */
+function pickList(box, rows, on0, onChange) {
+  const sel = new Set(on0); let q = '';
+  box.innerHTML = '<div class="searchbox">' + ic('search') + '<input class="in" data-pq placeholder="Cari nama atau No. Induk"></div>' +
+    '<label class="check pk-all"><input type="checkbox" data-pall> <b data-pn></b></label><div class="pk-list" data-pl></div>';
+  const shown = () => rows.filter(r => !q || (r.nama + ' ' + r.sub).toLowerCase().includes(q));
+  const head = () => { const v = shown().filter(r => !r.off), n = v.filter(r => sel.has(r.id)).length, a = $('[data-pall]', box); a.checked = !!v.length && n === v.length; a.indeterminate = n > 0 && n < v.length; $('[data-pn]', box).textContent = sel.size + ' dipilih'; if (onChange) onChange(sel); };
+  const draw = () => { $('[data-pl]', box).innerHTML = shown().map(r => '<label class="pk-row' + (r.off ? ' off' : '') + '"><input type="checkbox" data-pid="' + esc(r.id) + '"' + (sel.has(r.id) ? ' checked' : '') + (r.off ? ' disabled' : '') + '><span class="pk-main"><b>' + esc(r.nama) + '</b><span>' + esc(r.sub) + '</span></span><span class="pk-side">' + (r.kanan || '') + '</span></label>').join('') || '<div class="empty">Tidak ada yang cocok.</div>'; head(); };
+  box.addEventListener('input', e => { if (e.target.matches('[data-pq]')) { q = e.target.value.toLowerCase(); draw(); } });
+  box.addEventListener('change', e => { const t = e.target; if (t.matches('[data-pid]')) { if (t.checked) sel.add(t.dataset.pid); else sel.delete(t.dataset.pid); head(); } if (t.matches('[data-pall]')) { shown().filter(r => !r.off).forEach(r => { if (t.checked) sel.add(r.id); else sel.delete(r.id); }); draw(); } });
+  draw();
+  return sel;
+}
+
+async function lemburModal(periode, id) {
+  const d = await api('pay.lembur', { periode, karyawan_id: id });
+  modal({ title: 'Lembur · ' + d.nama, wide: true, noFocus: true,
+    body: d.baris.length ? '<div class="tbl-wrap"><table class="t"><thead><tr><th>Tanggal</th><th>Hari</th><th class="r">Jam</th><th class="r">Pengali</th><th class="r">Nilai</th></tr></thead><tbody>' +
+      d.baris.map(b => '<tr><td>' + esc(fmtDate(b.tanggal)) + '</td><td><span class="chip ' + (b.jenis === 'libur' ? 'amber' : '') + '">' + (b.jenis === 'libur' ? 'Libur' : 'Kerja') + '</span></td><td class="r mono">' + b.jam + '</td><td class="r mono">' + b.pengali + '×</td><td class="r mono">' + rp(b.nilai) + '</td></tr>').join('') +
+      '</tbody></table></div><div class="kv"><span>Upah per jam</span><span class="mono">' + rp(d.upahJam) + '</span></div><div class="kv"><span>Total ' + d.totalJam + ' jam</span><span class="mono">' + rp(d.total) + '</span></div>' : '<div class="empty">Tidak ada lembur disetujui pada periode ini.</div>',
+    actions: [{ label: 'Tutup', cls: 'primary' }] });
+}
+
+async function komponenModal(periode, id, done) {
+  const d = await api('pay.komponen', { periode, karyawan_id: id });
+  const row = (k, baru) => '<div class="kp-row" data-kp>' + (baru ? '<input class="in" data-kn placeholder="Nama, mis. Bonus" maxlength="60">' : '<div class="kp-name"><b data-kn="' + esc(k.nama) + '">' + esc(k.nama) + '</b>' + (k.ubah ? '<span>' + (k.induk == null ? 'periode ini' : 'induk ' + rp(k.induk)) + '</span>' : '') + '</div>') +
+    '<div class="kp-amt"><span>Rp</span><input class="in mono" data-kv inputmode="numeric" value="' + rpFmt(k.nominal) + '"' + (d.bisaUbah ? '' : ' disabled') + '></div>' + (d.bisaUbah && (baru || k.induk == null) ? payIco('trash', 'Hapus', 'data-kdel') : '<span></span>') + '</div>';
+  const group = (j, label) => '<div class="kp-group" data-kg="' + j + '"><div class="kp-head"><b>' + label + '</b>' + (d.bisaUbah ? '<button type="button" class="linkbtn" data-kadd="' + j + '">+ Tambah</button>' : '') + '</div><div data-krows>' + d.komponen.filter(k => k.jenis === j).map(k => row(k)).join('') + '</div></div>';
+  const info = (d.lembur.total ? '<div class="kv"><span>Lembur disetujui · ' + d.lembur.totalJam + ' jam</span><span><button type="button" class="linkbtn" data-klm>' + rp(d.lembur.total) + '</button></span></div>' : '') +
+    d.piutang.map(x => '<div class="kv"><span>Cicilan piutang ' + esc(x.n) + '</span><span class="mono">' + rp(x.v) + '</span></div>').join('');
+  const m = modal({ title: d.nama, sub: d.nik + ' · ' + d.jabatan, sticky: false, noFocus: true,
+    body: group('pendapatan', 'Pendapatan') + group('potongan', 'Potongan') + info,
+    actions: d.bisaUbah ? [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: async () => {
+      const items = []; let salah = '';
+      $$('[data-kg]', m.el).forEach(g => $$('[data-kp]', g).forEach(r => { const n = $('[data-kn]', r), nama = n.dataset.kn || n.value.trim(), v = rpNum($('[data-kv]', r).value); if (!nama) { if (v) salah = 'Isi nama komponen baru.'; return; } items.push({ jenis: g.dataset.kg, nama, nominal: v }); }));
+      if (salah) { toast(salah, 'err'); return false; }
+      await api('pay.adjust', { periode, karyawan_id: id, items }); toast('Tersimpan.', 'ok'); done(); return true;
+    } }] : [{ label: 'Tutup', cls: 'primary' }] });
+  on(m.el, 'click', '[data-kadd]', b => { const box = $('[data-krows]', b.closest('[data-kg]')); box.insertAdjacentHTML('beforeend', row({ nama: '', nominal: 0 }, true)); $('[data-kn]', box.lastElementChild).focus(); });
+  on(m.el, 'click', '[data-kdel]', b => b.closest('[data-kp]').remove());
+  on(m.el, 'click', '[data-klm]', b => busy(b, () => lemburModal(periode, id)));
+  m.el.addEventListener('input', e => { if (e.target.matches('[data-kv]')) e.target.value = e.target.value.replace(/\D/g, '') ? rpFmt(rpNum(e.target.value)) : ''; });
+}
+
 VIEWS.pay = {
   shell: 'd',
   async render(el, p) {
     if (!S.boot.user.canSalary) { el.innerHTML = '<div class="empty">Anda tidak memiliki akses ke data gaji.</div>'; return; }
-    const st = { periode: (p && p.periode) || '', q: '', dept: '', warn: false, page: 1 }; const PS = 10; let timer = null, alive = true, last = null;
+    const st = { periode: (p && p.periode) || '', tab: (p && p.tab) || 'proses', q: '', dept: '', warn: false, page: 1, lap: '' };
+    const PS = 10; let timer = null, alive = true, last = null, ver = 0;
     setCleanup(() => { alive = false; clearTimeout(timer); });
     el.innerHTML = loadingHtml(6);
-    const render = (r) => {
-      last = r; st.periode = r.periode;
-      const isSuper = S.boot.user.isSuper, s = r.status, locked = s === 'Dikunci', run = s === 'Berlanjut';
-      let rows = r.items.filter(i => (!st.q || (i.nama + ' ' + i.nik).toLowerCase().includes(st.q.toLowerCase())) && (!st.dept || i.dept_id === st.dept) && (!st.warn || i.warn));
-      const tot = rows.length, pages = rows.slice((st.page - 1) * PS, st.page * PS);
-      const ro = S.boot.lisensi && !S.boot.lisensi.writable;
-      const btn = [];
-      if (!locked) btn.push('<button class="btn sm" id="p-run"' + (ro ? ' disabled' : '') + '>' + ic('refresh') + (s === 'Draft' ? 'Hitung Payroll' : 'Hitung Ulang') + '</button>');
-      if (s === 'Dihitung' && isSuper) btn.push('<button class="btn teal sm" id="p-appr">' + ic('checkc') + 'Setujui</button>');
-      if (r.items.length) btn.push('<button class="btn sm" id="p-xls">' + ic('sheet') + 'Ekspor Excel</button><button class="btn sm" id="p-trf">' + ic('wallet') + 'Ekspor Transfer</button>');
-      if (s === 'Disetujui') btn.push('<button class="btn primary sm" id="p-lock">' + ic('lock') + 'Kunci Periode</button>');
-      if (locked && isSuper) btn.push('<button class="btn sm" id="p-open">Buka Kunci</button>');
-      const hdr = dHead('Payroll ' + r.label, 'Periode ' + fmtRange(r.start, r.end) + (r.dihitung_at ? ' · Terakhir dihitung ' + esc(fmtStamp(r.dihitung_at)) : ''), '<select class="in" id="p-per" style="width:auto">' + r.periods.map(x => '<option value="' + x.periode + '"' + (x.periode === r.periode ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select>' + btn.join(''), ' <span class="chip ' + (locked ? 'mint' : s === 'Draft' ? '' : 'amber') + '" style="vertical-align:middle">' + esc(s.toUpperCase()) + '</span>');
-      const prog = run ? '<div class="card" style="margin-bottom:14px"><div class="between" style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px"><b>Menghitung payroll…</b><span class="mono">' + r.progress + ' / ' + r.total + '</span></div><div class="prog"><i style="width:' + (r.total ? Math.round(r.progress / r.total * 100) : 0) + '%"></i></div></div>' : '';
-      const sx = r.stats;
-      const stats = '<div class="grid3" style="margin-bottom:16px"><div class="card stat"' + tg('emp', { status: 'aktif' }) + '><div class="lb"><span>Total Karyawan</span>' + ic('users') + '</div><div class="nm">' + sx.karyawan + '</div><div class="sb">' + sx.aktif + ' aktif · ' + sx.masuk + ' masuk bulan ini</div></div>' +
-        '<div class="card stat"' + tg('pay', { scroll: '_t' }) + '><div class="lb"><span>Total Gaji Neto</span>' + ic('wallet') + '</div><div class="nm" style="font-size:28px">' + rp(sx.neto) + '</div><div class="sb">Total bruto ' + rp(sx.bruto) + '</div></div>' +
-        '<div class="card stat"' + tg('pay', { scroll: '_t' }) + '><div class="lb"><span>Peringatan Selisih (&gt;20%)</span>' + ic('alert') + '</div><div class="nm" style="color:' + (sx.warn ? 'var(--amber)' : 'inherit') + '">' + sx.warn + '</div><div class="sb">Perlu ditinjau sebelum dikunci</div></div></div>';
-      const tb = '<div class="toolbar"><div class="searchbox">' + ic('search') + '<input class="in" id="p-q" placeholder="Cari nama atau NIK karyawan..." value="' + esc(st.q) + '"></div><select class="in" id="p-dept" style="width:auto"><option value="">Semua Departemen</option>' + r.depts.map(d => '<option value="' + esc(d.id) + '"' + (st.dept === d.id ? ' selected' : '') + '>' + esc(d.nama) + '</option>').join('') + '</select><button class="pill ' + (st.warn ? 'on' : '') + '" id="p-warn">' + ic('alert') + ' Selisih &gt;20% (' + sx.warn + ')</button></div>';
-      const tbl = '<div class="tbl-wrap"><table class="t"><thead><tr><th>Karyawan</th><th class="r" title="Hari masuk / hari seharusnya masuk pada periode ini">Kehadiran</th><th class="r">Lembur</th><th class="r">Bruto</th><th class="r">BPJS</th><th class="r">PPh 21</th><th class="r">Potongan</th><th class="r">Neto</th><th class="r">Selisih</th></tr></thead><tbody>' +
-        (pages.length ? pages.map(i => '<tr><td><b>' + esc(i.nama) + '</b><div class="muted" style="font-size:11.5px">' + esc(i.nik) + ' · ' + esc(i.jabatan) + '</div></td><td class="r mono" style="white-space:nowrap"><b>' + i.hm + '</b> / ' + i.hs + ' hari' + (i.hs && i.hm < i.hs && r.end < todayStr() ? '<div class="muted" style="font-size:11px;color:var(--amber)">kurang ' + (i.hs - i.hm) + ' hari</div>' : '') + '</td><td class="r mono" style="white-space:nowrap">' + (i.lemJam > 0 || i.lemRp > 0 ? i.lemJam + ' jam' + (i.lemRp > 0 ? '<div class="muted" style="font-size:11px">' + rp(i.lemRp) + '</div>' : '') : '<span class="muted">-</span>') + '</td><td class="r mono">' + rp(i.bruto) + '</td><td class="r mono">' + rp(i.bpjs) + '</td><td class="r mono">' + rp(i.pph21) + '</td><td class="r mono" style="color:' + (i.potongan ? 'var(--red)' : 'inherit') + '">' + rp(i.potongan) + '</td><td class="r mono"><b>' + rp(i.neto) + '</b></td><td class="r">' + (i.warn ? '<span class="tag-warn">' + ic('alert') + (i.selisih > 0 ? '+' : '') + Math.round(i.selisih) + '%</span>' : '<span class="tag-ok">' + (i.selisih == null ? '-' : Math.round(i.selisih) + '%') + '</span>') + '</td></tr>').join('') : '<tr><td colspan="9" class="empty">' + (r.items.length ? 'Tidak ada yang cocok.' : s === 'Draft' ? 'Payroll periode ini belum dihitung. Klik “Hitung Payroll”.' : 'Belum ada data.') + '</td></tr>') + '</tbody></table></div>' + pagerHtml(st.page, PS, tot, 'karyawan');
-      const keepQ = document.activeElement && document.activeElement.id === 'p-q';
-      el.innerHTML = hdr + prog + stats + tb + tbl;
-      if (keepQ) { const q = $('#p-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
-      if (run) { clearTimeout(timer); timer = setTimeout(poll, 3000); }
+    const TABS = [['proses', 'Proses Gaji'], ['slip', 'Slip Gaji'], ['thr', 'THR'], ['laporan', 'Laporan'], ['pajak', 'Kalkulator PPh 21']];
+    const ro = () => S.boot.lisensi && !S.boot.lisensi.writable;
+    const boxEl = () => $('#p-body', el);
+    const frame = () => {
+      const r = last, s = r.status, locked = s === 'Dikunci';
+      el.innerHTML = dHead('Payroll ' + r.label, 'Periode ' + fmtRange(r.start, r.end) + (r.dihitung_at ? ' · Terakhir dihitung ' + esc(fmtStamp(r.dihitung_at)) : ''), '<select class="in" id="p-per" style="width:auto">' + r.periods.map(x => '<option value="' + x.periode + '"' + (x.periode === r.periode ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select>', ' <span class="chip ' + (locked ? 'mint' : s === 'Draft' ? '' : 'amber') + '" style="vertical-align:middle">' + esc(s.toUpperCase()) + '</span>') +
+        '<div class="set-tabs" role="tablist">' + TABS.map(t => '<button type="button" role="tab" data-ptab="' + t[0] + '"' + (st.tab === t[0] ? ' class="on"' : '') + '>' + t[1] + '</button>').join('') + '</div><div id="p-body"></div>';
+      draw();
     };
-    const reload = async () => { const r = await apiRetry('pay.get', { periode: st.periode }); if (alive) render(r); };
+    const draw = () => { ver++; clearTimeout(timer); ({ proses, slip, thr, laporan, pajak })[st.tab](ver); };
+    const reload = async () => { const r = await apiRetry('pay.get', { periode: st.periode }); if (!alive) return; last = r; st.periode = r.periode; frame(); };
     const safe = () => reload().catch(e => { if (e.code !== 'LOGIN') toast(limitErr(e), 'err'); });
+    const fail = v => e => { if (alive && v === ver && e.code !== 'LOGIN') boxEl().innerHTML = '<div class="empty">' + esc(limitErr(e)) + '</div>'; };
+
+    /* ---------- proses gaji ---------- */
+    const filtered = () => last.items.filter(i => (!st.q || (i.nama + ' ' + i.nik).toLowerCase().includes(st.q.toLowerCase())) && (!st.dept || i.dept_id === st.dept) && (!st.warn || i.warn));
+    const prosesTable = () => {
+      const r = last, s = r.status, rows = filtered(), pages = rows.slice((st.page - 1) * PS, st.page * PS);
+      const uang = v => v ? rp(v) : '<span class="muted">-</span>';
+      $('#p-tbl', el).innerHTML = '<div class="tbl-wrap"><table class="t pay-t"><thead><tr><th>Karyawan</th><th class="r" title="Hari masuk / hari seharusnya masuk">Hadir</th><th class="r">Gaji &amp; Tunjangan</th><th class="r">Lembur</th><th class="r">Tambahan</th><th class="r">BPJS</th><th class="r">PPh 21</th><th class="r">Potongan</th><th class="r">Neto</th><th></th></tr></thead><tbody>' +
+        (pages.length ? pages.map(i => '<tr><td><b>' + esc(i.nama) + '</b><div class="muted" style="font-size:11.5px">' + esc(i.nik) + ' · ' + esc(i.jabatan) + '</div></td>' +
+          '<td class="r mono" style="white-space:nowrap"><b>' + i.hm + '</b> / ' + i.hs + (i.hs && i.hm < i.hs && r.end < todayStr() ? '<div class="muted" style="font-size:11px;color:var(--amber)">kurang ' + (i.hs - i.hm) + '</div>' : '') + '</td>' +
+          '<td class="r mono">' + rp(i.bruto - i.lemRp - i.tambahan) + '</td>' +
+          '<td class="r mono" style="white-space:nowrap">' + (i.lemJam > 0 || i.lemRp > 0 ? '<button type="button" class="linkbtn" data-lm="' + esc(i.karyawan_id) + '">' + rp(i.lemRp) + '</button><div class="muted" style="font-size:11px">' + i.lemJam + ' jam</div>' : '<span class="muted">-</span>') + '</td>' +
+          '<td class="r mono">' + uang(i.tambahan) + '</td><td class="r mono">' + rp(i.bpjs) + '</td><td class="r mono">' + rp(i.pph21) + '</td><td class="r mono" style="color:' + (i.potongan ? 'var(--red)' : 'inherit') + '">' + uang(i.potongan) + '</td>' +
+          '<td class="r mono" style="white-space:nowrap"><b>' + rp(i.neto) + '</b>' + (i.warn ? '<div><span class="tag-warn">' + ic('alert') + (i.selisih > 0 ? '+' : '') + Math.round(i.selisih) + '%</span></div>' : '') + '</td>' +
+          '<td class="r">' + payIco(s === 'Dihitung' ? 'edit' : 'eye', s === 'Dihitung' ? 'Ubah komponen' : 'Lihat komponen', 'data-kom="' + esc(i.karyawan_id) + '"') + '</td></tr>').join('')
+          : '<tr><td colspan="10" class="empty">' + (r.items.length ? 'Tidak ada yang cocok.' : s === 'Draft' ? 'Payroll periode ini belum dihitung.' : 'Belum ada data.') + '</td></tr>') + '</tbody></table></div>' + pagerHtml(st.page, PS, rows.length, 'karyawan');
+    };
+    function proses() {
+      const r = last, s = r.status, locked = s === 'Dikunci', run = s === 'Berlanjut', isSuper = S.boot.user.isSuper, sx = r.stats, buka = s === 'Draft' || s === 'Dihitung';
+      const utama = [], lain = [];
+      if (!locked && s !== 'Disetujui') utama.push('<button class="btn primary sm" id="p-run"' + (ro() || run ? ' disabled' : '') + '>' + ic('refresh', 'sm') + (s === 'Draft' ? 'Jalankan Payroll' : 'Hitung Ulang') + '</button>');
+      if (s === 'Dihitung' && isSuper) utama.push(payBtn('p-appr', 'checkc', 'Setujui', 'teal'));
+      if (s === 'Disetujui') utama.push(payBtn('p-lock', 'lock', 'Kunci & Terbitkan Slip', 'primary'));
+      if ((locked || s === 'Disetujui') && isSuper) utama.push(payBtn('p-open', '', 'Buka Kunci'));
+      if (buka) lain.push(payBtn('p-imp', 'upload', 'Impor komponen'));
+      lain.push(payBtn('p-exp', 'download', 'Ekspor komponen'));
+      if (r.items.length) lain.push(payBtn('p-xls', 'sheet', 'Excel'), payBtn('p-trf', 'wallet', 'Transfer bank'));
+      if (s === 'Dihitung') lain.push(payBtn('p-reset', 'trash', 'Reset periode', 'danger'));
+      const prog = run ? '<div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px"><b>Menghitung payroll…</b><span class="mono" id="p-pn">' + r.progress + ' / ' + r.total + '</span></div><div class="prog"><i style="width:' + (r.total ? Math.round(r.progress / r.total * 100) : 0) + '%"></i></div></div>' : '';
+      const stats = '<div class="grid3 pay-stats"><div class="card stat"><div class="lb"><span>Karyawan</span>' + ic('users') + '</div><div class="nm">' + sx.karyawan + '<small> / ' + sx.aktif + '</small></div></div>' +
+        '<div class="card stat"><div class="lb"><span>Total Gaji Neto</span>' + ic('wallet') + '</div><div class="nm">' + rp(sx.neto) + '</div></div>' +
+        '<div class="card stat"><div class="lb"><span>Selisih &gt;20%</span>' + ic('alert') + '</div><div class="nm" style="color:' + (sx.warn ? 'var(--amber)' : 'inherit') + '">' + sx.warn + '</div></div></div>';
+      boxEl().innerHTML = '<div class="pay-acts"><div>' + utama.join('') + '</div><div>' + lain.join('') + '</div></div>' + prog + stats +
+        '<div class="toolbar"><div class="searchbox">' + ic('search') + '<input class="in" id="p-q" placeholder="Cari nama atau No. Induk" value="' + esc(st.q) + '"></div><select class="in" id="p-dept" style="width:auto"><option value="">Semua Departemen</option>' + r.depts.map(d => '<option value="' + esc(d.id) + '"' + (st.dept === d.id ? ' selected' : '') + '>' + esc(d.nama) + '</option>').join('') + '</select><button type="button" class="pill ' + (st.warn ? 'on' : '') + '" id="p-warn">Selisih &gt;20%</button></div><div id="p-tbl"></div>';
+      prosesTable();
+      if (run) timer = setTimeout(poll, 3000);
+    }
     const poll = async () => {
-      if (!alive) return;
-      try { const g = await api('pay.progress', { periode: st.periode }); if (!alive) return; if (g.status === 'Berlanjut') { if (last) { last.progress = g.progress; last.total = g.total; const b = $('.prog i', el); if (b) { b.style.width = (g.total ? Math.round(g.progress / g.total * 100) : 0) + '%'; } const t = $('.mono', $('.prog', el) ? $('.prog', el).parentNode : el); } timer = setTimeout(poll, 3000); } else { toast('Perhitungan payroll selesai.', 'ok'); safe(); } }
+      if (!alive || st.tab !== 'proses') return;
+      try { const g = await api('pay.progress', { periode: st.periode }); if (!alive) return; if (g.status === 'Berlanjut') { const b = $('.prog i', el), n = $('#p-pn', el); if (b) b.style.width = (g.total ? Math.round(g.progress / g.total * 100) : 0) + '%'; if (n) n.textContent = g.progress + ' / ' + g.total; timer = setTimeout(poll, 3000); } else { toast('Perhitungan payroll selesai.', 'ok'); safe(); } }
       catch (e) { if (e.code === 'NET' && alive) timer = setTimeout(poll, 6000); }
     };
-    await reload();
-    el.addEventListener('change', e => { if (e.target.id === 'p-per') { st.periode = e.target.value; st.page = 1; safe(); } if (e.target.id === 'p-dept') { st.dept = e.target.value; st.page = 1; render(last); } });
-    el.addEventListener('input', debounce(e => { if (e.target.id === 'p-q') { st.q = e.target.value; st.page = 1; render(last); } }, 250));
-    on(el, 'click', '#p-warn', () => { st.warn = !st.warn; st.page = 1; render(last); });
-    on(el, 'click', '[data-pg]', b => { st.page += +b.dataset.pg; render(last); });
-    const act = async (btn, name, confirmMsg, okLabel, okMsg) => {
-      if (confirmMsg && !(await confirmDlg(okLabel, confirmMsg, okLabel))) return;
-      await busy(btn, async () => { await api(name, { periode: st.periode }); toast(okMsg, 'ok'); await reload(); });
-    };
-    on(el, 'click', '#p-run', btn => busy(btn, async () => {
-      let r = await api('pay.run', { periode: st.periode });
-      if (r && r.perluKonfirmasi) { const ok = await confirmDlg('Hitung ulang payroll?', esc(r.perluKonfirmasi === true ? 'Periode ini sudah dihitung/disetujui. Menghitung ulang akan menimpa hasil sebelumnya dan membatalkan persetujuan.' : r.perluKonfirmasi), 'Hitung ulang'); if (!ok) return; r = await api('pay.run', { periode: st.periode, konfirmasi: true }); }
-      toast(r && r.selesai ? 'Payroll selesai dihitung.' : 'Perhitungan dimulai…', 'ok'); await reload();
-    }));
+    async function runModal() {
+      const d = await api('pay.peserta', { periode: st.periode });
+      if (!d.items.length) { toast('Tidak ada karyawan pada periode ini.', 'err'); return; }
+      let sel;
+      const m = modal({ title: (d.status === 'Draft' ? 'Jalankan Payroll ' : 'Hitung Ulang ') + last.label, noFocus: true, body: '<div data-pick></div>',
+        actions: [{ label: 'Batal' }, { label: 'Hitung', cls: 'primary', onClick: async () => {
+          if (!sel.size) { toast('Pilih minimal satu karyawan.', 'err'); return false; }
+          const body = { periode: st.periode, konfirmasi: true }; if (sel.size < d.items.length) body.ids = [...sel];
+          const r = await api('pay.run', body); toast(r && r.selesai ? 'Payroll selesai dihitung.' : 'Perhitungan dimulai…', 'ok'); await reload(); return true;
+        } }] });
+      sel = pickList($('[data-pick]', m.el), d.items.map(x => ({ id: x.id, nama: x.nama, sub: x.nik + ' · ' + x.jabatan + (x.departemen ? ' · ' + x.departemen : ''), off: !x.gaji, kanan: !x.gaji ? '<span class="chip amber">Belum ada gaji</span>' : x.dihitung ? '<span class="chip mint">Dihitung</span>' : '' })), d.items.filter(x => x.gaji).map(x => x.id));
+    }
+    async function impor() {
+      const f = await pickFile('.csv,text/csv'); if (!f) return;
+      if (f.size > 1048576) { toast('Ukuran berkas melebihi 1 MB.', 'err'); return; }
+      const g = parseCsv((await f.text()).replace(/^\ufeff/, ''));
+      const h = (g[0] || []).map(x => x.trim().toLowerCase()), at = n => h.indexOf(n);
+      if (['no_induk', 'jenis', 'komponen', 'nominal'].some(n => at(n) < 0)) { toast('Kolom wajib: no_induk, jenis, komponen, nominal. Pakai berkas dari Ekspor komponen.', 'err', 6000); return; }
+      const bad = [], rows = g.slice(1).map((r, i) => { const n = csvNum(r[at('nominal')]); if (isNaN(n)) bad.push(i + 2); return { nik: r[at('no_induk')], jenis: (r[at('jenis')] || '').trim(), nama: r[at('komponen')], nominal: n }; });
+      if (bad.length) { toast('Nominal tidak terbaca pada baris ' + bad.slice(0, 5).join(', '), 'err', 6000); return; }
+      if (!await confirmDlg('Impor komponen?', rows.length + ' baris untuk ' + esc(last.label) + '.', 'Impor')) return;
+      const r = await api('pay.impor', { periode: st.periode, rows });
+      if (r.errors.length) modal({ title: 'Belum diimpor', body: r.errors.map(e => '<div class="kv"><span>Baris ' + e.baris + '</span><span>' + esc(e.pesan) + '</span></div>').join(''), actions: [{ label: 'Tutup', cls: 'primary' }] });
+      else { toast(r.diterapkan + ' baris diimpor.', 'ok'); await reload(); }
+    }
+
+    /* ---------- slip gaji ---------- */
+    async function slip(v) {
+      const box = boxEl(); box.innerHTML = loadingHtml(4);
+      const d = await api('pay.slips', { periode: st.periode }).catch(fail(v)); if (!d || v !== ver || !alive) return;
+      if (!d.terbit) { box.innerHTML = '<div class="empty">Slip terbit setelah periode ' + esc(last.label) + ' disetujui dan dikunci.</div>'; return; }
+      box.innerHTML = '<div class="pay-acts"><div>' + payBtn('s-pdf', 'download', 'Unduh PDF', 'primary') + payBtn('s-mail', 'mail', 'Kirim Email') + '</div></div><div data-pick></div>';
+      const sel = pickList($('[data-pick]', box), d.items.map(x => ({ id: x.id, nama: x.nama, sub: x.nik + (x.departemen ? ' · ' + x.departemen : '') + (x.email ? '' : ' · tanpa email'), kanan: '<span class="mono">' + rp(x.neto) + '</span>' + payIco('download', 'Unduh slip', 'data-s1="' + esc(x.id) + '"') })), d.items.map(x => x.id));
+      $('#s-pdf', box).onclick = e => busy(e.currentTarget, async () => { if (!sel.size) return toast('Pilih karyawan.', 'err'); const f = await api(sel.size === 1 ? 'slip.pdf' : 'pay.slipDownload', sel.size === 1 ? { periode: st.periode, karyawan_id: [...sel][0] } : { periode: st.periode, ids: [...sel] }); download(f.name, f.mime, f.data); });
+      $('#s-mail', box).onclick = async e => { const b = e.currentTarget; if (!sel.size) return toast('Pilih karyawan.', 'err'); if (!await confirmDlg('Kirim email slip?', sel.size + ' karyawan akan menerima email berisi tautan slip ' + esc(last.label) + '.', 'Kirim')) return; busy(b, async () => { const r = await api('pay.slipKirim', { periode: st.periode, ids: [...sel] }); toast(r.terkirim + ' email masuk antrean' + (r.tanpaEmail ? ' · ' + r.tanpaEmail + ' tanpa email' : ''), 'ok'); }); };
+      on($('[data-pick]', box), 'click', '[data-s1]', (b, e) => { e.preventDefault(); busy(b, async () => { const f = await api('slip.pdf', { periode: st.periode, karyawan_id: b.dataset.s1 }); download(f.name, f.mime, f.data); }); });
+    }
+
+    /* ---------- THR ---------- */
+    async function thr(v) {
+      st.thrTgl = st.thrTgl || todayStr();
+      const box = boxEl(); box.innerHTML = '<div class="toolbar"><label class="f" for="t-tgl" style="margin:0">Tanggal hari raya</label><input class="in" type="date" id="t-tgl" value="' + st.thrTgl + '" style="width:auto"></div><div id="t-body">' + loadingHtml(4) + '</div>';
+      const d = await api('pay.thr', { periode: st.periode, tanggal: st.thrTgl }).catch(fail(v)); if (!d || v !== ver || !alive) return;
+      const body = $('#t-body', el), buka = d.status === 'Draft' || d.status === 'Dihitung', ada = d.items.filter(x => x.diterapkan !== null);
+      body.innerHTML = '<div class="pay-acts"><div>' + (buka ? payBtn('t-go', 'check', 'Masukkan ke payroll ' + esc(last.label), 'primary') : '') + payBtn('t-csv', 'download', 'CSV') + '</div><div><b class="mono" id="t-tot"></b></div></div><div data-pick></div>';
+      const sel = pickList($('[data-pick]', body), d.items.map(x => ({ id: x.id, nama: x.nama, sub: x.nik + ' · ' + x.bulan + ' bulan · upah ' + rp(x.upah), off: !x.thr || !buka, kanan: '<span class="mono">' + rp(x.thr) + '</span>' + (x.diterapkan !== null ? '<span class="chip mint">Masuk</span>' : '') })),
+        (ada.length ? ada : d.items.filter(x => x.thr > 0)).map(x => x.id), s => { const t = $('#t-tot', body); if (t) t.textContent = rp(d.items.filter(x => s.has(x.id)).reduce((a, x) => a + x.thr, 0)); });
+      $('#t-csv', body).onclick = () => saveCsv('THR_' + st.periode + '.csv', ['no_induk', 'nama', 'tanggal_masuk', 'masa_kerja_bulan', 'upah', 'thr'], d.items.map(x => [x.nik, x.nama, x.masuk, x.bulan, x.upah, x.thr]));
+      if (buka) $('#t-go', body).onclick = e => { const b = e.currentTarget; busy(b, async () => { const r = await api('pay.thrApply', { periode: st.periode, tanggal: st.thrTgl, ids: [...sel] }); toast('THR ' + r.jumlah + ' karyawan · ' + rp(r.total), 'ok'); await reload(); }); };
+    }
+
+    /* ---------- laporan ---------- */
+    const LAP = [['rekap', 'sheet', 'Rekap gaji'], ['departemen', 'building', 'Per departemen'], ['komponen', 'clip', 'Per komponen'], ['pph', 'file', 'PPh 21'], ['bpjs', 'shield', 'BPJS'], ['lembur', 'clock', 'Lembur'], ['piutang', 'wallet', 'Potongan piutang'], ['banding', 'history', 'Banding bulan lalu'], ['tahunan', 'calendar', 'Rekap tahunan']];
+    async function laporan(v) {
+      const box = boxEl();
+      box.innerHTML = '<div class="lap-grid">' + LAP.map(x => '<button type="button" class="lap' + (st.lap === x[0] ? ' on' : '') + '" data-lap="' + x[0] + '">' + ic(x[1], 'sm') + '<span>' + x[2] + '</span></button>').join('') + '</div><div id="l-body"></div>';
+      if (!st.lap) return;
+      const body = $('#l-body', box); body.innerHTML = loadingHtml(4);
+      let d;
+      try { d = await api('pay.report', { periode: st.periode, jenis: st.lap }); }
+      catch (e) { if (alive && v === ver) body.innerHTML = '<div class="empty">' + esc(limitErr(e)) + '</div>'; return; }
+      if (!alive || v !== ver) return;
+      const num = i => d.rows.length && typeof d.rows[0][i] === 'number';
+      const cell = (x, i) => x === '' || x == null ? '' : d.uang.indexOf(i) >= 0 ? rp(x) : st.lap === 'lembur' && i === 2 ? esc(fmtDate(x)) : esc(x);
+      const tr = (r, tag) => '<tr>' + r.map((x, i) => '<' + tag + (num(i) ? ' class="r mono"' : '') + '>' + cell(x, i) + '</' + tag + '>').join('') + '</tr>';
+      body.innerHTML = '<div class="pay-acts"><div><h3 class="h-title">' + esc(d.judul) + '</h3></div><div>' + payBtn('l-csv', 'download', 'Unduh CSV') + '</div></div><div class="tbl-wrap lap-t"><table class="t"><thead><tr>' + d.head.map((h, i) => '<th' + (num(i) ? ' class="r"' : '') + '>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+        (d.rows.length ? d.rows.map(r => tr(r, 'td')).join('') : '<tr><td class="empty" colspan="' + d.head.length + '">Tidak ada data.</td></tr>') + '</tbody>' + (d.total ? '<tfoot>' + tr(d.total, 'th') + '</tfoot>' : '') + '</table></div>';
+      $('#l-csv', body).onclick = () => saveCsv(d.judul.replace(/[^A-Za-z0-9]+/g, '_') + '_' + st.periode + '.csv', d.head, d.total ? d.rows.concat([d.total]) : d.rows);
+    }
+
+    /* ---------- kalkulator ---------- */
+    function pajak() {
+      const inp = (id, label) => '<div class="field"><label class="f" for="' + id + '">' + label + '</label><input class="in mono" id="' + id + '" inputmode="numeric" data-rp value="' + ((st.kal || {})[id] || '') + '" placeholder="0"></div>';
+      boxEl().innerHTML = '<div class="kal"><form class="card" id="k-form">' + inp('k-pokok', 'Gaji pokok') + inp('k-tunj', 'Tunjangan tetap') + inp('k-lain', 'Bonus / pendapatan lain') +
+        '<div class="grid2"><div class="field"><label class="f" for="k-nikah">Status</label><select class="in" id="k-nikah"><option value="TK">Tidak kawin</option><option value="K">Kawin</option></select></div><div class="field"><label class="f" for="k-tg">Tanggungan</label><select class="in" id="k-tg"><option>0</option><option>1</option><option>2</option><option>3</option></select></div></div><button class="btn primary" type="submit">Hitung</button></form><div class="card" id="k-out"><div class="empty">Isi gaji lalu tekan Hitung.</div></div></div>';
+      $('#k-form', el).onsubmit = e => {
+        e.preventDefault(); const b = $('#k-form button', el);
+        busy(b, async () => {
+          st.kal = { 'k-pokok': $('#k-pokok', el).value, 'k-tunj': $('#k-tunj', el).value, 'k-lain': $('#k-lain', el).value };
+          const d = await api('pay.kalkulator', { pokok: rpNum(st.kal['k-pokok']), tunjangan: rpNum(st.kal['k-tunj']), lain: rpNum(st.kal['k-lain']), nikah: $('#k-nikah', el).value, tanggungan: $('#k-tg', el).value });
+          const kv = (a, b2) => '<div class="kv"><span>' + a + '</span><span class="mono">' + b2 + '</span></div>';
+          $('#k-out', el).innerHTML = kv('Bruto', rp(d.bruto)) + kv('Bruto kena pajak', rp(d.brutoPajak)) + kv('TER kategori ' + esc(d.kategori), d.tarif + '%') + kv('PPh 21 per bulan', rp(d.pph21)) + kv('BPJS ditanggung karyawan', rp(d.bpjs)) + kv('BPJS ditanggung perusahaan', rp(d.perusahaan)) + '<div class="kal-neto"><span>Diterima</span><b class="mono">' + rp(d.neto) + '</b></div>';
+        });
+      };
+    }
+
+    el.addEventListener('change', e => { if (e.target.id === 'p-per') { st.periode = e.target.value; st.page = 1; st.thrTgl = ''; safe(); } if (e.target.id === 'p-dept') { st.dept = e.target.value; st.page = 1; prosesTable(); } if (e.target.id === 't-tgl' && e.target.value) { st.thrTgl = e.target.value; draw(); } });
+    el.addEventListener('input', e => { if (e.target.matches('[data-rp]')) e.target.value = e.target.value.replace(/\D/g, '') ? rpFmt(rpNum(e.target.value)) : ''; });
+    el.addEventListener('input', debounce(e => { if (e.target.id === 'p-q') { st.q = e.target.value; st.page = 1; prosesTable(); } }, 200));
+    on(el, 'click', '[data-ptab]', b => { st.tab = b.dataset.ptab; $$('[data-ptab]', el).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+    on(el, 'click', '#p-warn', b => { st.warn = !st.warn; st.page = 1; b.classList.toggle('on', st.warn); prosesTable(); });
+    on(el, 'click', '[data-pg]', b => { st.page += +b.dataset.pg; prosesTable(); });
+    on(el, 'click', '[data-lap]', b => { st.lap = b.dataset.lap; draw(); });
+    on(el, 'click', '[data-kom]', b => busy(b, () => komponenModal(st.periode, b.dataset.kom, safe)));
+    on(el, 'click', '[data-lm]', b => busy(b, () => lemburModal(st.periode, b.dataset.lm)));
+    const act = async (btn, name, msg, label, okMsg) => { if (!(await confirmDlg(label, msg, label, name === 'pay.reset'))) return; await busy(btn, async () => { await api(name, { periode: st.periode }); toast(okMsg, 'ok'); await reload(); }); };
+    on(el, 'click', '#p-run', b => busy(b, runModal));
+    on(el, 'click', '#p-imp', b => busy(b, impor));
+    on(el, 'click', '#p-exp', b => busy(b, async () => { const f = await api('pay.komponenCsv', { periode: st.periode }); saveCsv(f.name, f.head, f.rows); }));
+    on(el, 'click', '#p-reset', b => act(b, 'pay.reset', 'Hasil hitung dan perubahan komponen periode ' + esc(last.label) + ' dihapus. Data gaji induk tetap.', 'Reset periode', 'Periode direset.'));
     on(el, 'click', '#p-appr', b => act(b, 'pay.approve', 'Setujui hasil payroll periode ini? Setelah disetujui, periode siap dikunci.', 'Setujui', 'Payroll disetujui.'));
-    on(el, 'click', '#p-lock', b => act(b, 'pay.lock', 'Kunci periode? Data payroll tidak bisa diubah lagi dan slip gaji diterbitkan ke karyawan.', 'Kunci Periode', 'Periode dikunci. Slip gaji diterbitkan.'));
+    on(el, 'click', '#p-lock', b => act(b, 'pay.lock', 'Data payroll tidak bisa diubah lagi dan slip gaji diterbitkan ke karyawan.', 'Kunci Periode', 'Periode dikunci. Slip gaji diterbitkan.'));
     on(el, 'click', '#p-open', async b => {
       const alasan = await promptDlg('Buka kunci periode', 'Alasan (wajib, dicatat di Log Audit)', 'Buka Kunci', 'Mis. koreksi tunjangan karyawan', true); if (!alasan) return;
       await busy(b, async () => { await api('pay.reopen', { periode: st.periode, alasan }); toast('Kunci dibuka.', 'ok'); await reload(); });
     });
     on(el, 'click', '#p-xls', b => busy(b, async () => { const f = await api('pay.excel', { periode: st.periode }); if (f.url) { window.open(f.url, '_blank', 'noopener'); toast(f.pesan || 'Berkas dibuka di tab baru.', 'ok'); } else download(f.name, f.mime, f.data); }));
     on(el, 'click', '#p-trf', b => busy(b, async () => { const f = await api('pay.transfer', { periode: st.periode }); download(f.name, f.mime || 'text/csv;charset=utf-8', f.text, true); toast(f.baris + ' baris transfer · ' + rp(f.total) + (f.tanpaRekening ? ' · ' + f.tanpaRekening + ' tanpa rekening' : ''), f.tanpaRekening ? '' : 'ok'); }));
+    await reload();
   }
 };
 

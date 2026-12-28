@@ -756,3 +756,40 @@ function remInit() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) remCheck(); });
   REM.timer = setTimeout(remLoop, 5000);
 }
+
+/* ---------- Memo di bagian atas beranda (semua peran). Silang = hilang dari beranda saja. ---------- */
+const memoList = () => (S.boot && S.boot.pengumuman && S.boot.pengumuman.beranda) || [];
+const memoIsi = () => memoList().map(a => '<div class="memo-top" data-memo="' + esc(a.id) + '"><span class="mt-ic">' + ic('megaphone', 'sm') + '</span><button type="button" class="mt-body" data-memo-open><b>' + esc(a.judul) + '</b><span>' + esc(a.isi) + '</span></button><button type="button" class="mt-x" data-memo-x aria-label="Tutup memo" title="Tutup">&times;</button></div>').join('');
+function memoWrap() { return '<div class="memo-wrap">' + memoIsi() + '</div>'; }
+function memoPaint() { $$('.memo-wrap').forEach(w => { const h = memoIsi(); if (w.innerHTML !== h) w.innerHTML = h; }); }
+function memoRefresh() {
+  if (!S.boot) return;
+  rawApi('ann.list').then(r => {
+    if (!S.boot || !r || !r.items) return;
+    const batas = new Date(Date.now() - 30 * 86400000 + 7 * 3600000).toISOString().slice(0, 10);
+    S.boot.pengumuman = { belumDibaca: r.belumDibaca, terbaru: r.items.slice(0, 3), beranda: r.items.filter(a => !a.ditutup && a.tgl >= batas).slice(0, 3) };
+    bootSave(); memoPaint();
+  }).catch(() => {});
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-memo-x],[data-memo-open]'); if (!t) return;
+  const card = t.closest('[data-memo]'), an = S.boot && S.boot.pengumuman, it = memoList().find(a => a.id === card.dataset.memo); if (!it) return;
+  if (t.hasAttribute('data-memo-x')) {
+    const lama = an.beranda.slice(); an.beranda = lama.filter(a => a.id !== it.id); bootSave(); memoPaint();
+    kirim(() => api('ann.tutup', { id: it.id }), { gagal: () => { an.beranda = lama; bootSave(); memoPaint(); } });
+    return;
+  }
+  annDetail(it);
+  if (!it.dibaca) { it.dibaca = true; an.belumDibaca = Math.max(0, an.belumDibaca - 1); bootSave(); api('ann.read', { id: it.id }).catch(() => {}); }
+});
+const _dashMemo = VIEWS.dash.render;
+VIEWS.dash.render = async function (el, p) {
+  await _dashMemo.call(this, el, p);
+  if (S.view === 'dash' && !$('.memo-wrap', el)) el.insertAdjacentHTML('afterbegin', memoWrap());
+};
+/* Detail karyawan diambil saat kursor/jari menyentuh baris, jadi saat diklik sudah siap. */
+document.addEventListener('pointerdown', ev => {
+  if (S.view !== 'emp' && S.view !== 'dash') return;
+  const t = ev.target.closest && ev.target.closest('[data-row],[data-d],[data-emp]'); if (!t) return;
+  const id = t.dataset.row || t.dataset.d || t.dataset.emp; if (id) prefetch('emp.get', { id });
+}, { passive: true });

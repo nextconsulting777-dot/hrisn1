@@ -30,7 +30,11 @@ const Geo = {
         e => rej(new Error(e.code === 1 ? 'Izin lokasi ditolak. Aktifkan lokasi untuk situs ini di pengaturan browser.' : 'Lokasi belum terbaca. Pastikan GPS aktif lalu coba lagi.')), { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 });
     });
   },
-  office() { const l = S.boot.user.lokasi, c = S.boot.cfg; return l || { nama: 'Kantor Utama', lat: c.office_lat, lng: c.office_lng, radius: c.radius }; },
+  office() {
+    const u = S.boot.user, l = u.lokasi, c = S.boot.cfg, L = u.lokasiSemua || [], p = this.last;
+    if (L.length > 1 && p) return L.slice().sort((a, b) => (haversine(p.lat, p.lng, a.lat, a.lng) - a.radius) - (haversine(p.lat, p.lng, b.lat, b.lng) - b.radius))[0];
+    return L[0] || l || { nama: 'Kantor Utama', lat: c.office_lat, lng: c.office_lng, radius: c.radius };
+  },
   dist() { const o = this.office(); return this.last ? haversine(this.last.lat, this.last.lng, o.lat, o.lng) : null; }
 };
 function locPillHtml() {
@@ -38,7 +42,7 @@ function locPillHtml() {
   if (S.boot.user.wfa) return '<span class="locpill">' + ic('pin', 'sm') + 'WFA/WFH · bebas lokasi' + (d !== null ? ' (' + (d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : d + ' m') + ')' : '') + '</span>';
   if (Geo.err === 1) return '<span class="locpill bad">' + ic('pin', 'sm') + 'Izin lokasi ditolak</span>';
   if (d === null) return '<span class="locpill wait">' + ic('pin', 'sm') + 'Mencari lokasi…</span>';
-  return d <= o.radius ? '<span class="locpill">' + ic('pin', 'sm') + 'Dalam radius (' + d + ' m)</span>' : '<span class="locpill bad">' + ic('pin', 'sm') + 'Di luar radius (' + (d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : d + ' m') + ')</span>';
+  return d <= o.radius ? '<span class="locpill">' + ic('pin', 'sm') + 'Dalam radius ' + ((S.boot.user.lokasiSemua || []).length > 1 ? esc(o.nama) + ' ' : '') + '(' + d + ' m)</span>' : '<span class="locpill bad">' + ic('pin', 'sm') + 'Di luar radius (' + (d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : d + ' m') + ')</span>';
 }
 let camWhy = '';
 async function startCam(video) {
@@ -188,7 +192,7 @@ function homeHtmlBase(sm) {
   if (S.ed) {
     const pct = sm ? sm.persen : 0;
     return heroBanner(hello + ' ' + u.nama, u.jabatan + ' · ' + dt, '<button class="iconbtn" data-go="ann" aria-label="Pengumuman">' + ic('bell') + (an.belumDibaca ? '<span class="dot"></span>' : '') + '</button>', 'eh') +
-      '<div class="grid4 estats">' +
+      memoWrap() + '<div class="grid4 estats">' +
       '<div class="card stat hero"><div class="lb"><span>Kehadiran Bulan Ini</span></div><div class="nm">' + (sm ? pct + '%' : '-') + '</div><div class="prog"><i style="width:' + pct + '%"></i></div><div class="sb">' + (sm ? sm.hadir + ' dari ' + sm.hariLalu + ' hari kerja berjalan' : '&nbsp;') + '</div></div>' +
       '<div class="card stat" data-go="cuti" style="cursor:pointer"><div class="lb"><span>Sisa Cuti Tahunan</span>' + ic('calendar', 'sm') + '</div><div class="nm">' + (c ? c.sisa : '-') + '<small> hari</small></div><div class="sb">' + (c ? 'Jatah ' + c.jatah + ' · terpakai ' + c.terpakai : 'Tidak ada jatah cuti') + '</div></div>' +
       '<div class="card stat" data-go="cuti" style="cursor:pointer"><div class="lb"><span>Pengajuan Menunggu</span>' + ic('clock', 'sm') + '</div><div class="nm">' + (sm ? sm.menunggu : '-') + '</div><div class="sb">Menunggu persetujuan atasan</div></div>' +
@@ -209,7 +213,7 @@ function homeHtmlBase(sm) {
     heroBanner('Semangat untuk hari ini', '', '', 'm') +
     '<div class="hhead"><button class="phbtn avbtn" id="to-prof" aria-label="Profil">' + avatarHtml('', u.initials, u.foto) + '</button><div class="grow"><div class="muted" style="font-size:12px">' + esc(hello) + '</div><b class="hname">' + esc(u.nama) + '</b></div>' +
     (u.isAdmin ? '<button class="btn sm" id="to-desk">Tampilan HR</button>' : '') + '<button class="iconbtn rnd" data-go="ann" aria-label="Pengumuman">' + ic('bell') + (an.belumDibaca ? '<span class="dot"></span>' : '') + '</button></div>' +
-    '<div class="m-body">' + homeIns(sm) + '<div id="att-card">' + heroHtml() + '</div>' +
+    '<div class="m-body">' + memoWrap() + homeIns(sm) + '<div id="att-card">' + heroHtml() + '</div>' +
     '<div class="sp2">' + sc('t1', 'calendar', '<span class="chip mint">' + (c ? 'dari ' + c.jatah : '') + '</span>', c ? c.sisa : '-', 'Sisa cuti (hari)', 'cuti') + sc('t3', 'clock', sm && sm.menunggu ? '<span class="chip amber">menunggu</span>' : '<span class="chip">aman</span>', sm ? sm.menunggu : '-', 'Pengajuan menunggu', 'cuti') + '</div>' +
     (sm && sm.spAktif ? '<button class="banner amber bn-btn" data-go="profil">' + ic('alert', 'sm') + '<span>Anda punya ' + sm.spAktif + ' surat peringatan aktif. Ketuk untuk melihat.</span></button>' : '') +
     '<div class="card rate"><div class="status-row"><b>Tingkat Kehadiran</b><b class="rt">' + (sm ? pct + '%' : '-') + '</b></div><div class="rbar"><i style="width:' + pct + '%"></i></div><div class="status-row rsub"><span>' + (sm ? sm.hadir + ' hadir · ' + sm.telat + ' terlambat · ' + sm.alpa + ' alpa' : '&nbsp;') + '</span><span>Target 95%</span></div></div>' +
@@ -470,7 +474,6 @@ VIEWS.profil = {
     const p = await api('profile.get');
     el.innerHTML = '<div class="m-top"><button class="backbtn" data-back aria-label="Kembali">' + ic('back') + '</button><b style="font-size:17px;margin-left:4px">Profil &amp; Dokumen</b><div class="grow"></div><span class="chip mint">' + (p.aktif ? 'Aktif' : 'Nonaktif') + '</span></div>' +
       '<div class="m-body" style="margin-top:8px"><div class="card"><div class="row" style="gap:14px"><button class="phbtn" id="prof-photo" aria-label="Ubah foto profil">' + avatarHtml('lg', p.initials, p.foto) + '<span class="phcam">' + ic('camera', 'sm') + '</span></button><div><b style="font-size:19px">' + esc(p.nama) + '</b><div class="muted" style="font-size:12.5px">' + esc(p.jabatan) + ' · ' + esc(p.departemen) + '</div><div class="mono muted" style="font-size:11.5px;margin-top:2px">NIK ' + esc(p.nik) + ' · ' + esc(p.status_kerja) + '</div></div></div></div>' +
-      (p.kontrak && p.kontrak.ada ? '<div class="card"><div class="h-title" style="margin-bottom:6px">Kontrak Saya</div><div class="kv"><span>Jenis</span><span>' + esc(p.kontrak.jenis) + '</span></div><div class="kv"><span>Mulai</span><span>' + esc(fmtDate(p.kontrak.mulai)) + '</span></div><div class="kv"><span>Berakhir</span><span>' + (p.kontrak.berakhir ? esc(fmtDate(p.kontrak.berakhir)) : 'Tidak terbatas') + '</span></div></div>' : '') +
       '<div id="prof-edit-box"></div><div class="card"><div class="status-row"><div class="h-title" style="margin-bottom:6px">Informasi Karyawan</div><button class="btn sm" id="prof-edit">' + ic('edit', 'sm') + 'Ubah Data Saya</button></div>' +
       [['Email Kerja', p.email], ['Nomor HP', p.hp || '-'], ['Atasan Langsung', p.atasan || '-'], ['Status PTKP', p.ptkp], ['Rekening Gaji', (p.bank || '-') + ' · ' + (p.no_rekening || '-')], ['Masa Kerja', p.masa_kerja]].map(r => '<div class="kv"><span>' + r[0] + '</span><span class="' + (r[0] === 'Rekening Gaji' || r[0] === 'Nomor HP' ? 'mono' : '') + '">' + esc(r[1]) + '</span></div>').join('') + '</div>' +
       (S.boot.face && S.boot.face.tersedia && S.boot.face.aktif ? '<button class="listrow" id="prof-face"><span class="grow"><b style="display:block">Pengenalan Wajah</b><span class="muted" style="font-size:12px">' + (S.boot.face.terdaftar ? 'Wajah sudah terdaftar · ketuk untuk daftar ulang' : 'Belum terdaftar · wajib untuk absen') + '</span></span>' + ic('chevr') + '</button>' : '') +
@@ -479,6 +482,7 @@ VIEWS.profil = {
       '<div class="card"><div class="status-row"><div class="h-title">Dokumen Saya</div><span class="muted">' + ic('cloud') + '</span></div><div class="col" id="docs" style="gap:8px">' +
       (p.docs.length ? p.docs.map(d => '<div class="docrow"><div class="ic">' + ic('file') + '</div><div class="grow"><div class="nm">' + esc(d.nama) + '</div><div class="sb">' + kb(d.ukuran) + ' · ' + esc(d.jenis) + '</div></div><button class="iconbtn" data-dl="' + d.id + '" aria-label="Unduh">' + ic('download', 'sm') + '</button></div>').join('') : '<div class="empty">Belum ada dokumen.</div>') +
       '</div></div>' +
+      (p.kontrak && p.kontrak.ada ? '<div class="card"><div class="h-title" style="margin-bottom:6px">Kontrak Saya</div><div class="kv"><span>Jenis</span><span>' + esc(p.kontrak.jenis) + '</span></div><div class="kv"><span>Mulai</span><span>' + esc(fmtDate(p.kontrak.mulai)) + '</span></div><div class="kv"><span>Berakhir</span><span>' + (p.kontrak.berakhir ? esc(fmtDate(p.kontrak.berakhir)) : 'Tidak terbatas') + '</span></div></div>' : '') +
       '<div class="grid2"><button class="btn" id="pw">' + ic('lock', 'sm') + 'Ganti Password</button><button class="btn danger" id="lo">' + ic('logout', 'sm') + 'Keluar</button></div>' + pwBy() + '</div>';
     bindBack(el, 'home');
     on(el, 'click', '[data-dl]', b => busy(b, async () => { const f = await api('doc.download', { id: b.dataset.dl }); download(f.name, f.mime, f.data); }));

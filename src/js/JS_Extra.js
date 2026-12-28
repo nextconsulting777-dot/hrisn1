@@ -220,6 +220,7 @@ async function pollNow() {
   let r; try { r = await api('notif.poll'); } catch (e) { return; }
   const prev = S.np; S.np = r; if (!prev) return;
   const u = S.boot.user;
+  if (r.unread !== prev.unread) memoRefresh();
   if (r.pending !== undefined && r.pending !== S.pending && u.canApprove) { S.pending = r.pending; const nav = $('#nav'); if (nav) { nav.innerHTML = navItems().map(navBtn).join(''); updateNav(); } }
   if (r.pending > prev.pending) notify('Pengajuan baru', (r.pending - prev.pending) + ' pengajuan menunggu persetujuan', u.isAdmin && !S.emp ? 'req' : 'approvals');
   else if (r.unread > prev.unread) notify('Pengumuman baru', (r.unread - prev.unread) + ' pengumuman belum dibaca', 'ann');

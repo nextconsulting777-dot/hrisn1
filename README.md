@@ -1,6 +1,6 @@
 # Next One — Tampilan (GitHub Pages)
 
-Folder ini hanya berisi **tampilan** (HTML/CSS/JS). Semua data, logika, Sheet, dan Drive tetap di Google Apps Script.
+**FRONTEND.** Folder ini hanya berisi tampilan (HTML/CSS/JS). Data, logika, Sheet, dan Drive ada di folder **1-BACKEND-GoogleDrive** (Google Apps Script).
 
 ## Langkah
 1. Di Apps Script: **Deploy → New deployment → Web app** (Execute as: *Me*, Who has access: *Anyone*). Salin URL berakhiran `/exec`.
@@ -13,7 +13,7 @@ Folder ini hanya berisi **tampilan** (HTML/CSS/JS). Semua data, logika, Sheet, d
 ## Catatan
 - URL `/exec` bukan rahasia berbahaya: keamanan tetap dijaga login NIK + sandi dan pengecekan peran di server.
 - Jika memakai Login Google (Client ID), tambahkan `https://USERNAME.github.io` ke *Authorized JavaScript origins*.
-- Mengubah tampilan: edit `style.css` atau `js/*.js`, commit, selesai (tidak perlu deploy ulang Apps Script).
+- Mengubah tampilan: edit `style.css` atau `src/js/*.js`, jalankan `bash build.sh`, lalu commit (tidak perlu deploy ulang Apps Script).
 - Mengubah data/logika: edit `.gs` di Apps Script, lalu New version.
 
 ## Pasang sebagai aplikasi (PWA)
@@ -39,4 +39,4 @@ Folder ini hanya berisi **tampilan** (HTML/CSS/JS). Semua data, logika, Sheet, d
 ## Mengubah tampilan (setelah ini)
 1. Edit file di `src/js/*.js` atau `src/style.css`.
 2. Jalankan `bash build.sh` (butuh Node.js) untuk membuat ulang `app.js` dan `style.css`.
-3. Naikkan nomor versi di tiga tempat: `?v=13` di `index.html` (3 tempat), `?v=13` di `sw.js`, dan `VER` di `sw.js` (mis. `nextone-v6`). Lalu commit semuanya.
+3. Naikkan nomor `?v=` di `index.html` (3 tempat) dan `sw.js`, serta `VER` di `sw.js`. Lalu commit semuanya.

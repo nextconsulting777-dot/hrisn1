@@ -152,8 +152,7 @@ function swrChanged(name) {
   clearTimeout(swrT);
   swrT = setTimeout(() => {
     if (!S.boot || !S.view) return;
-    let mine = false; try { mine = (PRE[S.view] ? PRE[S.view]() : []).some(c => c[0] === name); } catch (e) { mine = false; }
-    if (!mine || (S.touchAt || 0) > (S.viewAt || 0)) return;
+    if (!viewNames().has(name) || (S.touchAt || 0) > (S.viewAt || 0)) return;
     if (document.querySelector('#modal-root .scrim')) return;
     const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
     go(S.view, S.params, { soft: true });
@@ -163,6 +162,7 @@ document.addEventListener('pointerdown', () => { S.touchAt = Date.now(); }, true
 document.addEventListener('keydown', () => { S.touchAt = Date.now(); }, true);
 function api(name, payload) {
   if (READS.has(name)) {
+    if (S.viewReads) S.viewReads.add(name);
     const k = name + '|' + stable(payload || {}), h = RC.get(k), age = h ? Date.now() - h.t : 1e12;
     if (h && age < RC_TTL) return h.p.then(rcClone);
     if (h && age < (SWR_NOT.has(name) ? RC_STALE : RC_STALE_LONG)) {
@@ -175,7 +175,21 @@ function api(name, payload) {
     return p.then(rcClone);
   }
   if (!WRITES.has(name)) return rawApi(name, payload);
-  return rawApi(name, payload).then(r => { RC.clear(); prefetchSoon(); return r; }, e => { RC.clear(); throw e; });
+  return rawApi(name, payload).then(r => { rcTouch(name); prefetchSoon(); if (name === 'ann.save') memoRefresh(); return r; }, e => { rcTouch(name); throw e; });
+}
+/* Data yang dipakai layar yang sedang terbuka (dari daftar prefetch dan yang benar-benar diminta). */
+function viewNames() {
+  let n = []; try { n = (PRE[S.view] ? PRE[S.view]() : []).map(c => c[0]); } catch (e) { n = []; }
+  return new Set(n.concat([...(S.viewReads || [])]));
+}
+/* Setelah menyimpan: data sejenis & layar ini dibuang (harus segar). Layar lain tetap tampil seketika, lalu diperbarui diam-diam. */
+function rcTouch(name) {
+  const ns = name.split('.')[0], mine = viewNames();
+  RC.forEach((h, k) => {
+    const n = k.split('|')[0];
+    if (n.split('.')[0] === ns || /^(dash|home|notif)\./.test(n) || mine.has(n)) RC.delete(k);
+    else { h.t = Math.min(h.t, Date.now() - RC_TTL - 1); h.rv = false; }
+  });
 }
 /* Daftar berhalaman: halaman berikutnya diambil diam-diam, jadi klik "Berikutnya" langsung tampil. */
 function nextPage(name, payload, r) {
@@ -369,6 +383,7 @@ function go(name, params, opt) {
   if (needShell) renderShell(); else updateNav();
   const soft = !!(opt && opt.soft), old = $('#view'), el = old.cloneNode(false), sy = soft ? [old.scrollTop, window.scrollY] : null; S.viewAt = Date.now(); el.className = ''; old.replaceWith(el); if (!soft) { el.scrollTop = 0; window.scrollTo(0, 0); }
   const sk = setTimeout(() => { if (S.view === name && el.isConnected && !el.firstElementChild) el.innerHTML = '<div style="padding:6px 0"><div class="skel" style="height:70px;margin:0 0 14px"></div><div class="skel" style="height:44px;margin:10px 0"></div><div class="skel" style="height:44px;margin:10px 0"></div><div class="skel" style="height:44px;margin:10px 0"></div></div>'; }, 80);
+  S.viewReads = new Set();
   const ret = v.render(el, params || {});
   /* beranda digambar ulang saat data datang: kartu tugas penilaian dipasang lagi setiap kali */
   if (name === 'dash' || name === 'home') { new MutationObserver(() => nilaiCard(el)).observe(el, { childList: true }); nilaiCard(el); }
@@ -760,6 +775,7 @@ async function start(cached) {
     /* validasi sesi & ambil bootstrap terbaru di belakang layar */
     api('bootstrap').then(b => {
       const a = JSON.stringify(S.boot); applyBoot(b);
+      memoPaint();
       if (JSON.stringify(S.boot) !== a) { const nav = $('#nav'); if (nav) { nav.innerHTML = navItems().map(navBtn).join(''); updateNav(); } }
     }).catch(e => {
       if (e.code === 'LOGIN') { store('shr_token', null); remHide(); cacheWipe(); S.token = ''; S.boot = null; showLogin('Sesi berakhir. Silakan masuk kembali.'); }
