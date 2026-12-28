@@ -188,7 +188,7 @@ VIEWS.vendor = {
 
 /* ---------- bunyi notifikasi ---------- */
 const NTONES = { chime: ['Chime', [[784, 0, .5], [988, .13, .5], [1175, .26, .7]]], ding: ['Ding', [[1318, 0, .8]]], lonceng: ['Lonceng', [[660, 0, 1.4], [1820, 0, .9], [3560, 0, .5]]], dering: ['Dering', [[880, 0, .16], [880, .22, .16], [880, .44, .3]]] };
-const nPrefs = () => { let p = {}; try { p = JSON.parse(store('shr_notif') || '{}'); } catch (e) { p = {}; } return Object.assign({ on: true, tone: 'chime', vol: 0.7, vib: true, desk: false }, p); };
+const nPrefs = () => { let p = {}; try { p = JSON.parse(store('shr_notif') || '{}'); } catch (e) { p = {}; } return Object.assign({ on: true, tone: 'chime', vol: 0.7, vib: true, desk: true }, p); };
 const nSave = p => store('shr_notif', JSON.stringify(p), true);
 const Snd = {
   ctx: null,
@@ -202,33 +202,70 @@ const Snd = {
   }
 };
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => Snd.unlock(), { once: true, passive: true }));
+const notifPerm = () => (window.Notification && Notification.permission) || 'unsupported';
+/* Pemberitahuan sistem. Aplikasi terpasang di HP hanya menerima lewat service worker. */
+async function sysNotify(title, body, target) {
+  if (notifPerm() !== 'granted') return false;
+  const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'nextone-' + title, renotify: true, vibrate: nPrefs().vib ? [120, 60, 120] : [], data: { target: target || '' } };
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg && reg.showNotification) { await reg.showNotification(title, opt); return true; }
+    const n = new Notification(title, opt);
+    n.onclick = () => { try { window.focus(); } catch (e) { /* abaikan */ } if (target) go(target); n.close(); };
+    return true;
+  } catch (e) { return false; }
+}
 function notify(title, body, target) {
   const p = nPrefs();
   toast(title + ': ' + body, 'ok');
   if (!p.on) return;
   Snd.play(p.tone, p.vol);
   if (p.vib) { try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { /* abaikan */ } }
-  try {
-    if (p.desk && window.Notification && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
-      const n = new Notification(title, { body, icon: brandLogo() || undefined, tag: 'shr-' + title });
-      n.onclick = () => { try { window.focus(); } catch (e) { /* abaikan */ } if (target) go(target); n.close(); };
-    }
-  } catch (e) { /* abaikan */ }
+  if (p.desk) sysNotify(title, body, target);
+}
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.nav && S.boot) go(e.data.nav); });
+/* Angka pada ikon aplikasi terpasang. */
+function setBadge(r) {
+  const n = (S.boot.user.canApprove ? r.pending || 0 : 0) + (r.unread || 0);
+  try { if (n) navigator.setAppBadge && navigator.setAppBadge(n); else navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) { /* abaikan */ }
 }
 async function pollNow() {
   if (!S.boot) return;
   let r; try { r = await api('notif.poll'); } catch (e) { return; }
-  const prev = S.np; S.np = r; if (!prev) return;
-  const u = S.boot.user;
+  if (!S.boot) return;
+  const u = S.boot.user, key = 'shr_np_' + u.id;
+  let prev = S.np;
+  if (!prev || S.npUser !== u.id) { try { prev = JSON.parse(store(key) || 'null'); } catch (e) { prev = null; } }   /* yang masuk saat aplikasi tertutup */
+  S.np = r; S.npUser = u.id; store(key, JSON.stringify(r), true); setBadge(r);
+  if (!prev) return;
   if (r.unread !== prev.unread) memoRefresh();
   if (r.pending !== undefined && r.pending !== S.pending && u.canApprove) { S.pending = r.pending; const nav = $('#nav'); if (nav) { nav.innerHTML = navItems().map(navBtn).join(''); updateNav(); } }
   if (r.pending > prev.pending) notify('Pengajuan baru', (r.pending - prev.pending) + ' pengajuan menunggu persetujuan', u.isAdmin && !S.emp ? 'req' : 'approvals');
-  else if (r.unread > prev.unread) notify('Pengumuman baru', (r.unread - prev.unread) + ' pengumuman belum dibaca', 'ann');
-  else if (r.keputusan && r.keputusan > (prev.keputusan || '')) notify('Pengajuan Anda ' + String(r.status).toLowerCase(), 'Ketuk untuk melihat detailnya', u.canApprove ? 'home' : 'cuti');
+  if (r.unread > prev.unread) notify('Pengumuman baru', (r.unread - prev.unread) + ' pengumuman belum dibaca', 'ann');
+  if (r.keputusan && r.keputusan > (prev.keputusan || '')) notify('Pengajuan Anda ' + String(r.status).toLowerCase(), 'Ketuk untuk melihat detailnya', u.canApprove ? 'home' : 'cuti');
+  if (r.slip && r.slip > (prev.slip || '')) notify('Slip gaji terbit', 'Slip gaji baru sudah tersedia', 'slip');
+  if (r.gajiAjuan && r.gajiAjuan > (prev.gajiAjuan || '')) notify('Payroll menunggu persetujuan', 'Periksa lalu jalankan payroll', 'pay');
+  else if (r.gajiHitung && r.gajiHitung > (prev.gajiHitung || '') && S.view !== 'pay') notify('Payroll selesai dihitung', 'Hasil siap diperiksa', 'pay');
+}
+/* Ajakan sekali saja untuk menyalakan notifikasi. */
+function askNotif() {
+  if (window.top !== window.self || notifPerm() !== 'default' || store('shr_notif_tanya') || $('#notif-ask')) return;
+  const d = document.createElement('div'); d.id = 'notif-ask'; d.className = 'notif-ask';
+  d.innerHTML = ic('bell') + '<span>Aktifkan notifikasi aplikasi</span><button type="button" class="btn sm primary" data-y>Aktifkan</button><button type="button" class="btn sm ico" data-n aria-label="Nanti">' + ic('x', 'sm') + '</button>';
+  document.body.appendChild(d);
+  const tutup = () => { store('shr_notif_tanya', '1', true); d.remove(); };
+  $('[data-n]', d).onclick = tutup;
+  $('[data-y]', d).onclick = async () => {
+    Snd.unlock(); let r = 'denied'; try { r = await Notification.requestPermission(); } catch (e) { /* abaikan */ }
+    tutup();
+    if (r === 'granted') { nSave(Object.assign(nPrefs(), { on: true, desk: true })); const p = nPrefs(); Snd.play(p.tone, p.vol); sysNotify('Notifikasi aktif', 'Pemberitahuan baru akan muncul di sini.', ''); }
+    else toast('Izin notifikasi tidak diberikan.', 'err');
+  };
 }
 function startPoll() {
+  setTimeout(askNotif, 2500);
   if (S.pollT) return;
-  S.pollT = setInterval(pollNow, 60000);
+  S.pollT = setInterval(pollNow, 45000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollNow(); });
   setTimeout(pollNow, 1500);
 }
@@ -252,13 +289,13 @@ function openNotifSettings() {
   const p = nPrefs(), perm = (window.Notification && Notification.permission) || 'unsupported';
   const m = modal({ title: 'Notifikasi & Aplikasi', wide: true,
     body: '<div class="h-title" style="font-size:14px;margin-bottom:6px">Suara notifikasi</div>' +
-      '<label class="check"><input type="checkbox" id="n-on"' + (p.on ? ' checked' : '') + '> Bunyikan suara saat ada pengajuan, pengumuman, atau keputusan baru</label>' +
+      '<label class="check"><input type="checkbox" id="n-on"' + (p.on ? ' checked' : '') + '> Bunyikan suara saat ada pengajuan, pengumuman, keputusan, atau slip gaji baru</label>' +
       '<div class="grid2" style="margin-top:10px"><div class="field"><label class="f" for="n-tone">Nada</label><select class="in" id="n-tone">' + Object.keys(NTONES).map(k => '<option value="' + k + '"' + (p.tone === k ? ' selected' : '') + '>' + NTONES[k][0] + '</option>').join('') + '</select></div>' +
       '<div class="field"><label class="f" for="n-vol">Volume</label><input id="n-vol" type="range" min="0.1" max="1" step="0.1" value="' + p.vol + '" style="width:100%"></div></div>' +
       '<label class="check" style="margin:4px 0 10px"><input type="checkbox" id="n-vib"' + (p.vib ? ' checked' : '') + '> Getar (HP)</label><button class="btn sm" id="n-test">Uji Suara</button>' +
       '<div class="h-title" style="font-size:14px;margin:18px 0 6px">Pemberitahuan browser</div>' +
-      '<label class="check"><input type="checkbox" id="n-desk"' + (p.desk && perm === 'granted' ? ' checked' : '') + (perm === 'unsupported' || perm === 'denied' ? ' disabled' : '') + '> Tampilkan pemberitahuan saat jendela tidak aktif</label>' +
-      '<div class="muted" style="font-size:11.5px;margin-top:4px" id="n-permtxt">' + (perm === 'denied' ? 'Diblokir di pengaturan browser. Izinkan lewat ikon gembok di bilah alamat.' : perm === 'unsupported' ? 'Browser ini tidak mendukung pemberitahuan.' : 'Notifikasi muncul selama aplikasi terbuka di tab atau aplikasi terpasang.') + '</div>' +
+      '<label class="check"><input type="checkbox" id="n-desk"' + (p.desk && perm === 'granted' ? ' checked' : '') + (perm === 'unsupported' || perm === 'denied' ? ' disabled' : '') + '> Tampilkan notifikasi di HP / komputer</label>' +
+      '<div class="muted" style="font-size:11.5px;margin-top:4px" id="n-permtxt">' + (perm === 'denied' ? 'Diblokir di pengaturan browser. Izinkan lewat ikon gembok di bilah alamat.' : perm === 'unsupported' ? 'Browser ini tidak mendukung pemberitahuan.' : 'Notifikasi masuk selama aplikasi masih berjalan (boleh di latar belakang).') + '</div>' +
       '<div class="h-title" style="font-size:14px;margin:18px 0 6px">Pasang aplikasi</div>' + installHtml(),
     actions: [{ label: 'Tutup', onClick: () => true }] });
   const save = () => { const q = { on: $('#n-on', m.el).checked, tone: $('#n-tone', m.el).value, vol: +$('#n-vol', m.el).value, vib: $('#n-vib', m.el).checked, desk: $('#n-desk', m.el).checked }; nSave(q); return q; };
@@ -268,6 +305,7 @@ function openNotifSettings() {
       if (r !== 'granted') { e.target.checked = false; toast('Izin pemberitahuan tidak diberikan.', 'err'); }
     }
     save();
+    if (e.target.id === 'n-desk' && e.target.checked) sysNotify('Notifikasi aktif', 'Pemberitahuan baru akan muncul di sini.', '');
   });
   $('#n-test', m.el).onclick = () => { const q = save(); Snd.unlock(); if (!Snd.play(q.tone, q.vol)) toast('Browser memblokir suara. Ketuk sekali lagi.', 'err'); };
   const inst = $('#n-inst', m.el); if (inst) inst.onclick = async () => { try { deferredInstall.prompt(); await deferredInstall.userChoice; } catch (e) { /* abaikan */ } deferredInstall = null; };

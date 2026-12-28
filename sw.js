@@ -1,12 +1,21 @@
 /* Service worker Next One: hanya menyimpan cangkang tampilan. Data (Apps Script) TIDAK pernah di-cache. */
-const VER = 'nextone-v31';
-const SHELL = ['./', 'index.html', 'app.js?v=31', 'style.css?v=31', 'manifest.json', 'favicon.png', 'logo.png', 'art-login.jpg', 'art-head.jpg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VER = 'nextone-v32';
+const SHELL = ['./', 'index.html', 'app.js?v=32', 'style.css?v=32', 'manifest.json', 'favicon.png', 'logo.png', 'art-login.jpg', 'art-head.jpg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VER).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+/* ketuk notifikasi: fokuskan aplikasi (atau buka) lalu ke halamannya */
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const target = (e.notification.data && e.notification.data.target) || '';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    if (list.length) { if (target) list[0].postMessage({ nav: target }); return list[0].focus(); }
+    return self.clients.openWindow('./');
+  }));
 });
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
