@@ -481,9 +481,8 @@ function navItems() {
       grp('g-peg', 'users', 'Karyawan', [it('emp', 'users', 'Data Karyawan'), it('profilEdit', 'edit', 'Perubahan Profil', S.profPending || 0), it('ktr', 'badge', 'Kontrak'), it('rec', 'building', 'Rekrutmen'), it('sp', 'alert', 'Surat Peringatan')]),
       grp('g-kin', 'target', 'Kinerja', [it('kpi', 'target', 'KPI & Kinerja'), it('kpiAdm', 'target', 'Penilaian KPI'), it('training', 'badge', 'Training')]),
       grp('g-hadir', 'clock', 'Kehadiran', [it('att', 'clock', 'Monitoring Absensi'), it('lap', 'log', 'Rekap Absensi'), it('baAdm', 'file', 'Berita Acara'), it('jadwal', 'calendar', 'Jadwal & Libur'), it('faceAdmin', 'camera', 'Face Recognition')]),
-      grp('g-cuti', 'calendar', 'Pengajuan', [it('req', 'file', 'Cuti & Izin', S.pending), it('lembur', 'clock', 'Lembur'), it('izinJam', 'alert', 'Telat & Pulang Cepat'), it('jenisCuti', 'badge', 'Jenis Cuti'),
-        u.canSalary ? it('tarifLembur', 'wallet', 'Tarif Lembur') : null].filter(Boolean)),
-      u.canSalary ? grp('g-pay', 'wallet', 'Payroll', [it('pay', 'wallet', 'Penggajian'), it('piutang', 'slip', 'Piutang Karyawan')]) : null,
+      grp('g-cuti', 'calendar', 'Pengajuan', [it('req', 'file', 'Cuti & Izin', S.pending), it('lembur', 'clock', 'Lembur'), it('izinJam', 'alert', 'Telat & Pulang Cepat'), it('jenisCuti', 'badge', 'Jenis Cuti')]),
+      u.canSalary ? grp('g-pay', 'wallet', 'Payroll', [it('pay', 'wallet', 'Penggajian'), it('tarifLembur', 'clock', 'Tarif Lembur'), it('piutang', 'slip', 'Piutang Karyawan')]) : null,
       it('rpt', 'log', 'Laporan'), it('instruksiAdm', 'send', 'Instruksi Harian'), it('pengum', 'megaphone', 'Pengumuman')
     ].filter(x => x && (x[0] === '@' || ok(x)));
     out.push(['-']);

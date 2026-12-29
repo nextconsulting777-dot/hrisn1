@@ -1,6 +1,6 @@
 /* Service worker Next One: hanya menyimpan cangkang tampilan. Data (Apps Script) TIDAK pernah di-cache. */
-const VER = 'nextone-v32';
-const SHELL = ['./', 'index.html', 'app.js?v=32', 'style.css?v=32', 'manifest.json', 'favicon.png', 'logo.png', 'art-login.jpg', 'art-head.jpg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VER = 'nextone-v33';
+const SHELL = ['./', 'index.html', 'app.js?v=33', 'style.css?v=33', 'manifest.json', 'favicon.png', 'logo.png', 'art-login.jpg', 'art-head.jpg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
