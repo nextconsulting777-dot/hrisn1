@@ -118,6 +118,29 @@ function repView(d, tpl, jenis, q) {
   return { judul: d.judul, idx, head: idx.map(i => d.head[i]), rows: rows.map(r => idx.map(i => r[i])), total: total ? idx.map(i => total[i]) : null, uang: idx.map((i, n) => d.uang.indexOf(i) >= 0 ? n : -1).filter(n => n >= 0) };
 }
 function repCell(x, i, uang) { return x === '' || x == null ? '' : uang.indexOf(i) >= 0 && typeof x === 'number' ? rp(x) : /^\d{4}-\d\d-\d\d$/.test(x) ? esc(fmtDate(x)) : esc(x); }
+/** HR memperbaiki status kehadiran per tanggal (mis. bulan pertama memakai aplikasi), lalu gaji dihitung ulang. */
+async function koreksiHadir(periode, id, selesai) {
+  const d = await api('att.koreksiGet', { periode, karyawan_id: id });
+  const kunci = d.status === 'Disetujui' || d.status === 'Dikunci';
+  const OPS = [['', 'Belum ada data'], ['hadir', 'Hadir'], ['dinas', 'Dinas luar'], ['sakit', 'Sakit'], ['cuti', 'Cuti'], ['izin', 'Izin (dibayar)'], ['izin_potong', 'Izin (potong gaji)'], ['alpa', 'Alpa']];
+  const row = x => '<tr><td data-l="Tanggal">' + esc(fmtDate(x.tanggal)) + (x.sebelum ? ' <span class="chip">Sebelum aplikasi</span>' : '') + '</td><td data-l="Status">' + (x.gps ? '<span class="chip mint">Absen GPS ' + esc(x.jam) + '</span>' : x.depan || kunci ? '<span class="muted">' + esc((OPS.find(o => o[0] === x.status) || OPS[0])[1]) + '</span>' : '<select class="in" data-kd="' + x.tanggal + '" data-awal="' + x.status + '">' + OPS.filter(o => o[0] || !x.status).map(o => '<option value="' + o[0] + '"' + (o[0] === x.status ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>') + '</td></tr>';
+  const md = modal({ title: 'Koreksi kehadiran · ' + d.nama, wide: true, noFocus: true,
+    body: (kunci ? '<div class="pv-note amber">' + ic('lock', 'sm') + '<span>Payroll periode ini sudah ' + esc(d.status.toLowerCase()) + '. Buka kembali periode untuk mengubah.</span></div>' : '<div style="margin-bottom:10px"><button type="button" class="btn sm" data-semua>Tandai semua Alpa / kosong sebagai Hadir</button></div>') +
+      '<div class="tbl-wrap"><table class="t rsp"><thead><tr><th>Tanggal</th><th>Status</th></tr></thead><tbody>' + d.days.map(row).join('') + '</tbody></table></div>' +
+      (kunci ? '' : '<div class="field" style="margin-top:12px"><label class="f">Alasan koreksi</label><input class="in" data-als maxlength="200" placeholder="Mis. aplikasi baru dipakai pertengahan bulan"></div>'),
+    actions: kunci ? [{ label: 'Tutup', cls: 'primary' }] : [{ label: 'Batal', onClick: () => true }, { label: 'Simpan', cls: 'primary', onClick: async mm => {
+      const ubah = $$('[data-kd]', mm.el).filter(s => s.value && s.value !== s.dataset.awal).map(s => ({ tanggal: s.dataset.kd, status: s.value }));
+      const alasan = $('[data-als]', mm.el).value.trim();
+      if (!ubah.length) { toast('Tidak ada perubahan.'); return false; }
+      if (alasan.length < 3) { toast('Isi alasan koreksi.', 'err'); return false; }
+      try {
+        const r = await api('att.koreksiSave', { periode, karyawan_id: id, ubah, alasan });
+        if (r.status === 'Dihitung') await api('pay.recalc', { periode });
+        toast(r.n + ' hari diperbarui' + (r.status === 'Dihitung' ? ', gaji dihitung ulang.' : '.'), 'ok'); selesai(); return true;
+      } catch (e) { toast(e.message, 'err'); return false; }
+    } }] });
+  const sm = $('[data-semua]', md.el); if (sm) sm.onclick = () => $$('[data-kd]', md.el).forEach(s => { if (s.value === '' || s.value === 'alpa') s.value = 'hadir'; });
+}
 function repTable(x, wrap, cls) {
   const num = i => x.rows.length && typeof x.rows[0][i] === 'number';
   const judulBaris = Math.max(0, x.head.findIndex(h => /^nama/i.test(h)));
@@ -204,12 +227,13 @@ VIEWS.pay = {
         : s === 'Disetujui' ? aksi('id="p-lock"' + dis, 'slip', 'Terbitkan Slip')
         : !paid ? aksi('data-go="bayar"', 'send', 'Proses Pembayaran') : aksi('data-go="riwayat"', 'history', 'Lihat Riwayat');
       const stat = (lb, icon, nm, sub) => '<div class="card pv-stat"><div class="lb"><span>' + lb + '</span>' + ic(icon) + '</div><div class="nm">' + nm + '</div>' + (sub || '') + '</div>';
-      const belum = r.belum || [], lewat = !paid && r.items.length && r.tgl_bayar && todayStr() > r.tgl_bayar;
+      const tanpa = r.items.filter(x => x.tanpaAbsen).length, belum = r.belum || [], lewat = !paid && r.items.length && r.tgl_bayar && todayStr() > r.tgl_bayar;
       boxEl().innerHTML = '<div class="pv-stats">' + stat('Karyawan dihitung', 'users', sx.karyawan + ' <small>/ ' + sx.aktif + '</small>', belum.length ? '<div class="pv-flag">' + belum.length + ' belum dihitung</div>' : '') +
         stat('Total Diterima', 'wallet', rp(sx.neto)) + stat('Sudah dibayar', 'send', r.dibayar + ' <small>/ ' + perlu + '</small>') + '</div>' +
         '<div class="card pv-steps"><ol>' + step.map((x, i) => '<li class="' + (x[1] ? 'done' : i === now ? 'now' : '') + '"><i>' + (x[1] ? ic('check', 'sm') : i + 1) + '</i><span>' + (i + 1) + '. ' + x[0] + '</span></li>').join('') + '</ol>' + btn + '</div>' +
         (s === 'Dihitung' && r.diajukan_at ? '<div class="pv-note">' + ic('clock', 'sm') + '<span>Diajukan ' + esc(fmtStamp(r.diajukan_at)) + ' · menunggu Super Admin</span></div>' : '') +
         (belum.length ? '<div class="pv-note amber">' + ic('alert', 'sm') + '<span><b>' + belum.length + ' karyawan belum dihitung</b> — periksa sebelum menyetujui.</span><button type="button" class="linkbtn" id="p-belum">Lihat daftar</button></div>' : '') +
+        (tanpa ? '<div class="pv-note amber">' + ic('alert', 'sm') + '<span><b>' + tanpa + ' karyawan tanpa catatan absensi</b> — gajinya terpotong penuh. Periksa absensinya, atau tandai "Tidak dipotong" di Gaji per Karyawan.</span><button type="button" class="linkbtn" data-go="profil">Atur</button></div>' : '') +
         (lewat ? '<div class="pv-note red">' + ic('alert', 'sm') + '<span><b>Tanggal bayar ' + esc(fmtDate(r.tgl_bayar)) + ' sudah lewat</b> — ' + (perlu - r.dibayar) + ' gaji belum tercatat dibayar.</span><button type="button" class="linkbtn" data-go="bayar">Pembayaran</button></div>' : '') +
         PAY_MENU.map(g => '<h3 class="pv-sec">' + g[0] + '</h3><div class="pv-menu">' + g[1].map(x => '<button type="button" class="pay-tile" data-go="' + x[0] + '"><span>' + ic(x[1]) + '</span><b>' + x[2] + '</b>' + ic('chevr', 'sm') + '</button>').join('') + '</div>').join('');
       const bb = $('#p-belum', el);
@@ -232,7 +256,7 @@ VIEWS.pay = {
       const info = (lb, val) => '<div><span>' + lb + '</span><b>' + val + '</b></div>';
       const kartu = (lb, icon, val, cls) => '<div class="card pv-stat ' + (cls || '') + '"><div class="lb"><span>' + lb + '</span>' + ic(icon) + '</div><div class="nm">' + rp(val) + '</div></div>';
       boxEl().innerHTML = '<div class="pv-stats">' + kartu('Total Pendapatan (Bruto)', 'upload', d.bruto) + kartu('Total Potongan', 'slip', d.totalPotongan) + kartu('Gaji Bersih (Neto)', 'wallet', d.neto, 'net') + '</div>' +
-        '<div class="card pv-info">' + info('Kehadiran', d.hm + ' / ' + d.hs + ' hari kerja') + info('Total Lembur', d.lemJam > 0 ? '<button type="button" class="linkbtn" data-lm="' + esc(d.id) + '">' + String(d.lemJam).replace('.', ',') + ' jam</button>' : '0 jam') + info('Status PTKP', esc(d.ptkp)) + info('Metode PPh 21', (d.metode === 'grossup' ? 'Gross up' : 'Gross') + (d.ter ? ' (TER ' + d.ter.kategori + ')' : '')) + '</div>' +
+        '<div class="card pv-info">' + info('Kehadiran', '<button type="button" class="linkbtn" data-hdr="' + esc(d.id) + '">' + d.hm + ' / ' + d.hs + ' hari · Koreksi</button>') + info('Total Lembur', d.lemJam > 0 ? '<button type="button" class="linkbtn" data-lm="' + esc(d.id) + '">' + String(d.lemJam).replace('.', ',') + ' jam</button>' : '0 jam') + info('Status PTKP', esc(d.ptkp)) + info('Metode PPh 21', (d.metode === 'grossup' ? 'Gross up' : 'Gross') + (d.ter ? ' (TER ' + d.ter.kategori + ')' : '')) + '</div>' +
         '<div class="pv-2">' + sisi('in_', 'plus', 'Pendapatan', d.pendapatan, 'Total Pendapatan (Bruto)', d.bruto) + sisi('out_', 'x', 'Potongan', d.potongan, 'Total Potongan', d.totalPotongan) + '</div>' +
         '<div class="pv-2"><div class="card pv-mini"><i>' + ic('building') + '</i><div><b>Rekening Tujuan Pembayaran</b><span>' + (d.rekening ? esc(d.bank + ' · ' + d.rekening + ' a.n. ' + d.nama) : 'Belum diisi di Data Karyawan') + '</span></div><span class="chip ' + (d.dibayar ? 'mint' : d.rekening ? '' : 'amber') + '">' + (d.dibayar ? 'Dibayar' : d.rekening ? 'Tersimpan' : 'Kosong') + '</span></div>' +
         '<div class="card pv-mini"><i>' + ic('history') + '</i><div><b>Riwayat Perhitungan</b>' + (d.riwayat.map(x => '<span>' + (x.waktu ? esc(x.waktu.length > 10 ? fmtStamp(x.waktu) : fmtDate(x.waktu)) + ' · ' : '') + esc(x.teks) + '</span>').join('') || '<span>-</span>') + '</div></div></div>' +
@@ -248,7 +272,7 @@ VIEWS.pay = {
       $('#p-tbl', el).innerHTML = '<div class="tbl-wrap"><table class="t pay-t"><thead><tr><th>Karyawan</th><th class="r">Gaji Pokok</th><th class="r">Tunjangan</th><th class="r" title="Hadir / hari kerja">Hadir</th><th class="r">Lembur Disetujui</th><th class="r">Pendapatan Tambahan</th><th class="r">BPJS &amp; PPh 21</th><th class="r">Potongan</th><th class="r">Total Diterima</th><th></th></tr></thead><tbody>' +
         (pages.length ? pages.map(i => { const k = i.rinci; return '<tr><td><button type="button" class="pv-name" data-det="' + esc(i.karyawan_id) + '">' + esc(i.nama) + '</button><div class="muted" style="font-size:11.5px">' + esc(i.nik) + (i.status_kerja ? ' · ' + esc(i.status_kerja) : '') + '</div></td>' +
           '<td class="r mono">' + rp(k.pokok) + '</td><td class="r mono">' + uang(k.tunjangan) + '</td>' +
-          '<td class="r mono" style="white-space:nowrap">' + i.hm + ' / ' + i.hs + '</td>' +
+          '<td class="r mono" style="white-space:nowrap"><button type="button" class="linkbtn" title="Koreksi kehadiran" data-hdr="' + esc(i.karyawan_id) + '">' + i.hm + ' / ' + i.hs + '</button></td>' +
           '<td class="r mono" style="white-space:nowrap">' + (i.lemJam > 0 || i.lemRp > 0 ? '<button type="button" class="linkbtn" data-lm="' + esc(i.karyawan_id) + '">' + i.lemJam + ' jam</button>' : '<span class="muted">-</span>') + '</td>' +
           '<td class="r mono">' + two('Lembur', i.lemRp, 'Bonus', k.bonus, 'One time', k.sekali) + '</td>' +
           '<td class="r mono">' + two('BPJS', i.bpjs, 'PPh 21', i.pph21, '', 0) + '</td>' +
@@ -745,12 +769,12 @@ VIEWS.pay = {
       const ro2 = (label, val) => '<div class="field"><label class="f">' + label + '</label><div class="pv-ro">' + val + '</div></div>';
       box.innerHTML = '<div class="set-wrap"><div class="card pv-card"><h3 class="pv-h">Perhitungan &amp; Pajak (PPh 21)</h3>' + formHtml([{ id: 'metode', label: 'Metode PPh 21', type: 'select', value: s.metode_pajak, opts: [['gross', 'Gross (dipotong dari gaji)'], ['grossup', 'Gross up (tunjangan pajak)']] },
         { id: 'pola', label: 'Hari kerja seminggu', type: 'select', value: s.pola, opts: [[5, '5 hari (Senin – Jumat)'], [6, '6 hari (Senin – Sabtu)']] }, { id: 'umk', label: 'Upah minimum (UMK/UMP) *', rp: true, value: s.umk || '', ph: 'mis. 5.067.381' }, { id: 'npp', label: 'NPP BPJS Ketenagakerjaan (opsional)', value: s.npp, ph: 'Nomor NPP' },
-        { id: 'l75', label: 'Lembur', type: 'check', value: s.lembur75, ph: 'Aturan 75% bila ada tunjangan tidak tetap', full: true }, { id: 'dtp', label: 'PPh 21 DTP', type: 'check', value: s.dtp, ph: 'Aktifkan PPh 21 DTP (Ditanggung Pemerintah)', full: true }]) + '</div>' +
+        { id: 'l75', label: 'Lembur', type: 'check', value: s.lembur75, ph: 'Aturan 75% bila ada tunjangan tidak tetap', full: true }, { id: 'dtp', label: 'PPh 21 DTP', type: 'check', value: s.dtp, ph: 'Aktifkan PPh 21 DTP (Ditanggung Pemerintah)', full: true }, { id: 'pro', label: 'Kehadiran', type: 'check', value: s.prorata_hadir, ph: 'Potong gaji sesuai kehadiran (prorata)', full: true }, { id: 'mulai', label: 'Absensi dihitung mulai', type: 'date', value: s.absen_mulai || d.mulai }]) + '</div>' +
         (tarif ? '<div class="card pv-card"><div class="pv-lhead"><h3 class="pv-h">Aturan BPJS &amp; Jaminan Sosial</h3><button type="button" class="linkbtn" data-go="tarif">Ubah tarif</button></div><div class="pv-progs">' +
           prog('BPJS Kesehatan (' + pct(tarif.bpjs_kes_p) + ' perusahaan · ' + pct(tarif.bpjs_kes_k) + ' karyawan)', 'Batas upah ' + rp(tarif.bpjs_kes_batas)) + prog('JHT (' + pct(tarif.jht_p) + ' · ' + pct(tarif.jht_k) + ')', 'Tanpa batas upah') +
           prog('Jaminan Pensiun (' + pct(tarif.jp_p) + ' · ' + pct(tarif.jp_k) + ')', 'Batas upah ' + rp(tarif.jp_batas)) + prog('JKK ' + pct(tarif.jkk_p) + ' · JKM ' + pct(tarif.jkm_p), 'Ditanggung perusahaan') + '</div><div class="pv-note2">Dasar upah: Gaji Pokok + Tunjangan Tetap. Kepesertaan per orang diatur di Gaji per Karyawan.</div></div>' : '') +
         '<div class="card pv-card"><div class="pv-lhead"><h3 class="pv-h">Lembur, Keterlambatan &amp; Absensi</h3><button type="button" class="linkbtn" data-go="tarifLembur">Tarif Lembur</button></div><div class="grid2 pform">' +
-          ro2('Upah lembur per jam', '1/173 × upah sebulan (PP 35/2021)') + ro2('Potongan terlambat', tarif && tarif.terlambat_per_menit ? rp(tarif.terlambat_per_menit) + ' per menit' : 'Tidak dipotong') + ro2('Potongan alpa', 'Upah tetap ÷ hari kerja × hari alpa') + ro2('Prorata masuk / keluar', 'Hari kerja aktif ÷ hari kerja periode') + '</div></div>' +
+          ro2('Upah lembur per jam', '1/173 × upah sebulan (PP 35/2021)') + ro2('Potongan terlambat', tarif && tarif.terlambat_per_menit ? rp(tarif.terlambat_per_menit) + ' per menit' : 'Tidak dipotong') + ro2('Potongan kehadiran', s.prorata_hadir ? 'Upah tetap ÷ hari kerja × hari tanpa absensi, cuti, izin, sakit' : 'Upah tetap ÷ hari kerja × hari alpa') + ro2('Prorata masuk / keluar', 'Hari kerja aktif ÷ hari kerja periode') + '</div></div>' +
         '<div class="card pv-card"><div class="pv-lhead"><h3 class="pv-h">Jadwal pembayaran</h3>' + (can ? payIco('plus', 'Tambah jadwal', 'data-jadd') : '') + '</div><div class="tbl-wrap"><table class="t rsp"><thead><tr><th>Nama Jadwal</th><th>Tgl Bayar</th><th>Cut-off (0 = akhir bulan)</th><th class="r">Hapus</th></tr></thead><tbody data-js>' + s.jadwal.map(jrow).join('') + '</tbody></table></div></div>' +
         '<div class="card pv-card"><div class="pv-lhead"><h3 class="pv-h">Komponen gaji <span class="chip" data-kc></span></h3>' + (can ? payIco('plus', 'Tambah komponen', 'data-kadd2') : '') + '</div><div class="pv-tabs" data-kt><button type="button" class="on" data-kf="">Semua</button><button type="button" data-kf="pendapatan">Pendapatan</button><button type="button" data-kf="potongan">Potongan</button></div><div class="tbl-wrap"><table class="t rsp"><thead><tr><th>Nama komponen</th><th>Jenis</th><th>Per hari hadir</th><th>Kena pajak</th><th class="r">Hapus</th></tr></thead><tbody data-ks>' + komp.map(krow).join('') + '</tbody></table></div></div>' +
         (can ? '<div class="pv-foot"><button type="button" class="btn primary" id="g-save">Simpan pengaturan</button></div>' : '') + '</div>';
@@ -779,7 +803,7 @@ VIEWS.pay = {
           const komponen_ = $$('[data-k]', box).map(r => ({ nama: $('[data-kn]', r).value.trim(), jenis: $('[data-kj]', r).value, harian: $('[data-kh]', r).checked, pajak: $('[data-kp2]', r).checked }));
           const angka = komponen_.find(k => /^[\d.,\s]+$/.test(k.nama) && k.nama);
           if (angka) return toast('Nama komponen "' + angka.nama + '" berupa angka. Isi nama, mis. Tunjangan Makan.', 'err', 6000);
-          await api('pay.setSave', { set: { metode_pajak: fv(box, 'metode'), pola: fv(box, 'pola'), umk: fv(box, 'umk'), npp: fv(box, 'npp'), lembur75: fv(box, 'l75'), dtp: fv(box, 'dtp'),
+          await api('pay.setSave', { set: { metode_pajak: fv(box, 'metode'), pola: fv(box, 'pola'), umk: fv(box, 'umk'), npp: fv(box, 'npp'), lembur75: fv(box, 'l75'), dtp: fv(box, 'dtp'), prorata_hadir: fv(box, 'pro'), absen_mulai: fv(box, 'mulai'),
             jadwal: $$('[data-j]', box).map(r => ({ nama: $('[data-jn]', r).value, tgl_bayar: $('[data-jt]', r).value, cutoff: $('[data-jc]', r).value })), komponen: komponen_ } });
           toast('Pengaturan tersimpan. Hitung ulang payroll agar ikut terpakai.', 'ok', 5000);
         });
@@ -791,7 +815,7 @@ VIEWS.pay = {
       const d = await load(v, 'pay.setGet'); if (!d) return;
       const box = boxEl(), ch = (x, k, l) => '<label class="check"><input type="checkbox" data-pf="' + k + '"' + (x[k] ? ' checked' : '') + '> ' + l + '</label>';
       box.innerHTML = '<div class="pay-acts"><div>' + payBtn('pr-save', 'check', 'Simpan', 'primary') + '</div></div>' +
-        '<div class="tbl-wrap"><table class="t"><thead><tr><th>Karyawan</th><th>Jadwal bayar</th><th>Level</th><th>Kepesertaan BPJS</th></tr></thead><tbody>' + d.karyawan.map(x => '<tr data-pr="' + esc(x.id) + '"><td>' + who(x) + '</td><td><select class="in" data-pf="jadwal">' + d.set.jadwal.map(j => '<option' + (j.nama === x.jadwal ? ' selected' : '') + '>' + esc(j.nama) + '</option>').join('') + '</select></td><td><input class="in" data-pf="level" value="' + esc(x.level) + '" maxlength="30" style="min-width:110px"></td><td class="pf-checks">' + ch(x, 'bpjs_kes', 'Kesehatan') + ch(x, 'bpjs_tk', 'JHT/JKK/JKM') + ch(x, 'bpjs_jp', 'Pensiun') + '</td></tr>').join('') + '</tbody></table></div>';
+        '<div class="tbl-wrap"><table class="t"><thead><tr><th>Karyawan</th><th>Jadwal bayar</th><th>Level</th><th>Kepesertaan BPJS</th><th>Absensi</th></tr></thead><tbody>' + d.karyawan.map(x => '<tr data-pr="' + esc(x.id) + '"><td>' + who(x) + '</td><td><select class="in" data-pf="jadwal">' + d.set.jadwal.map(j => '<option' + (j.nama === x.jadwal ? ' selected' : '') + '>' + esc(j.nama) + '</option>').join('') + '</select></td><td><input class="in" data-pf="level" value="' + esc(x.level) + '" maxlength="30" style="min-width:110px"></td><td class="pf-checks">' + ch(x, 'bpjs_kes', 'Kesehatan') + ch(x, 'bpjs_tk', 'JHT/JKK/JKM') + ch(x, 'bpjs_jp', 'Pensiun') + '</td><td class="pf-checks">' + ch(x, 'bebas_absen', 'Tidak dipotong') + '</td></tr>').join('') + '</tbody></table></div>';
       const changed = new Set();
       box.onchange = e => { const r = e.target.closest('[data-pr]'); if (r) changed.add(r.dataset.pr); };
       $('#pr-save', box).onclick = e => busy(e.currentTarget, async () => {
@@ -812,6 +836,7 @@ VIEWS.pay = {
     on(el, 'click', '[data-pg]', b => { st.page += +b.dataset.pg; prosesTable(); });
     on(el, 'click', '[data-lap]', b => { st.lap = b.dataset.lap; draw(); });
     on(el, 'click', '[data-kom]', b => busy(b, () => komponenModal(st.periode, b.dataset.kom, safe)));
+    on(el, 'click', '[data-hdr]', b => busy(b, () => koreksiHadir(st.periode, b.dataset.hdr, safe)));
     on(el, 'click', '[data-lm]', b => busy(b, () => lemburModal(st.periode, b.dataset.lm)));
     const act = async (btn, name, msg, label, okMsg) => { if (!(await confirmDlg(label, msg, label, name === 'pay.reset'))) return; await busy(btn, async () => { await api(name, { periode: st.periode }); toast(okMsg, 'ok'); await reload(); }); };
     on(el, 'click', '#p-run', b => busy(b, runModal));
