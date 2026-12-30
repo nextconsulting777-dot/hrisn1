@@ -129,8 +129,8 @@ function ringSvg(pct, size, label, sub) {
 }
 function homeQuick() {
   const TC = { 1: 'var(--peach)', 2: 'var(--teal-bg)', 3: 'var(--amber-bg)', 4: 'var(--blue-bg)' };
-  const QA = [['absen', '', 'pin', 'Absen', 1], ['cuti', '', 'calendar', 'Cuti', 2], ['cuti', 'lembur', 'clock', 'Lembur', 3], ['cuti', 'koreksi', 'alert', 'Koreksi', 4], ['ba', '', 'file', 'Berita Acara', 4], ['slip', '', 'slip', 'Slip Gaji', 1], ['profil', '', 'wallet', 'Piutang', 2], ['kpiSaya', '', 'target', 'KPI', 3], ['trainSaya', '', 'badge', 'Training', 4], ['instruksi', '', 'send', 'Instruksi', 1], ['ann', '', 'megaphone', 'Info', 2], ['profil', '', 'user', 'Profil', 3]];
-  return '<div class="qgrid">' + QA.filter(q => (q[3] !== 'Piutang' || modulOk('piutang')) && modulOk(q[0])).map(q => '<button class="qa t' + q[4] + '" ' + (q[0] === 'absen' ? 'data-absen' : 'data-go="' + q[0] + '"') + (q[1] ? ' data-tab="' + q[1] + '"' : '') + '><i style="background:' + TC[q[4]] + '">' + ic(q[2]) + '</i><span>' + q[3] + '</span></button>').join('') + '</div>';
+  const QA = [['absen', '', 'pin', 'Absen', 1], ['tindakan', '', 'checkc', 'Tindakan', 2], ['cuti', '', 'calendar', 'Cuti', 2], ['cuti', 'lembur', 'clock', 'Lembur', 3], ['cuti', 'koreksi', 'alert', 'Koreksi', 4], ['ba', '', 'file', 'Berita Acara', 4], ['slip', '', 'slip', 'Slip Gaji', 1], ['profil', '', 'wallet', 'Piutang', 2], ['kpiSaya', '', 'target', 'KPI', 3], ['trainSaya', '', 'badge', 'Training', 4], ['instruksi', '', 'send', 'Instruksi', 1], ['ann', '', 'megaphone', 'Info', 2], ['profil', '', 'user', 'Profil', 3]];
+  return '<div class="qgrid">' + QA.filter(q => (q[3] !== 'Piutang' || modulOk('piutang')) && modulOk(q[0])).map(q => '<button class="qa t' + q[4] + '" ' + (q[0] === 'absen' ? 'data-absen' : 'data-go="' + q[0] + '"') + (q[1] ? ' data-tab="' + q[1] + '"' : '') + '><i style="background:' + TC[q[4]] + '">' + ic(q[2]) + '</i><span>' + q[3] + '</span>' + (q[0] === 'tindakan' && S.tindN ? '<em>' + S.tindN + '</em>' : '') + '</button>').join('') + '</div>';
 }
 function homeRiwayat(sm) {
   if (!sm) return '<div class="skel" style="height:120px;margin:0"></div>';
@@ -149,8 +149,7 @@ function homeAnn() {
 function homeSlip(sm) {
   const sl = S.boot.slip;
   return (sl ? '<div class="mrow"><span class="ic-dot">' + ic('slip', 'sm') + '</span><div class="grow"><b style="font-size:13px">Slip Gaji ' + esc(sl.label) + '</b><div class="muted" style="font-size:11.5px">Terbit ' + esc(fmtDate(sl.terbit)) + '</div></div><button class="btn sm" id="dl-slip">' + ic('download', 'sm') + 'Unduh</button></div>' : '<div class="muted" style="font-size:12.5px;padding:4px 0">Belum ada slip gaji terbit.</div>') +
-    (sm && sm.piutang > 0 ? '<div class="mrow"><span class="ic-dot">' + ic('wallet', 'sm') + '</span><div class="grow"><b style="font-size:13px">Sisa Piutang</b><div class="muted" style="font-size:11.5px">Dipotong cicilan lewat payroll</div></div><b>' + esc(rp(sm.piutang)) + '</b></div>' : '') +
-    (sm && sm.spAktif ? '<button class="mrow link-row" data-go="profil"><span class="ic-dot red">' + ic('alert', 'sm') + '</span><div class="grow"><b style="font-size:13px">' + sm.spAktif + ' surat peringatan aktif</b><div class="muted" style="font-size:11.5px">Lihat di profil</div></div>' + ic('chevr') + '</button>' : '');
+    (sm && sm.piutang > 0 ? '<div class="mrow"><span class="ic-dot">' + ic('wallet', 'sm') + '</span><div class="grow"><b style="font-size:13px">Sisa Piutang</b><div class="muted" style="font-size:11.5px">Dipotong cicilan lewat payroll</div></div><b>' + esc(rp(sm.piutang)) + '</b></div>' : '');
 }
 function homeTrain(sm) {
   if (!sm) return '<div class="skel" style="height:80px;margin:0"></div>';
@@ -181,9 +180,10 @@ function homeTrain(sm) {
     (b ? '<div class="mrow" style="margin-top:6px"><span class="ic-dot">' + ic('badge', 'sm') + '</span><div class="grow"><b style="font-size:13px">' + esc(b.judul) + '</b><div class="muted" style="font-size:11.5px">' + esc(fmtDate(b.mulai)) + '</div></div></div>' : '');
 }
 function homeHtml(sm) {
-  const h = homeHtmlBase(sm), al = absAlertHtml(S.absAlert, true);
-  if (!al) return h;
-  const i = h.indexOf('<div class="card'); return i < 0 ? al + h : h.slice(0, i) + al + h.slice(i);
+  // pemberitahuan tindakan tampil ringkas tepat di bawah header/memo
+  const list = tindList(S.absAlert, sm, true); tindBadge(list.length);
+  const m = memoWrap();
+  return homeHtmlBase(sm).replace(m, () => m + tindNotif(list));
 }
 function homeHtmlBase(sm) {
   const B = S.boot, u = B.user, first = u.nama.split(' ')[0], t = B.today, c = B.cuti, an = B.pengumuman;
@@ -215,7 +215,6 @@ function homeHtmlBase(sm) {
     (u.isAdmin ? '<button class="btn sm" id="to-desk">Tampilan HR</button>' : '') + '<button class="iconbtn rnd" data-go="ann" aria-label="Pengumuman">' + ic('bell') + (an.belumDibaca ? '<span class="dot"></span>' : '') + '</button></div>' +
     '<div class="m-body">' + memoWrap() + homeIns(sm) + '<div id="att-card">' + heroHtml() + '</div>' +
     '<div class="sp2">' + sc('t1', 'calendar', '<span class="chip mint">' + (c ? 'dari ' + c.jatah : '') + '</span>', c ? c.sisa : '-', 'Sisa cuti (hari)', 'cuti') + sc('t3', 'clock', sm && sm.menunggu ? '<span class="chip amber">menunggu</span>' : '<span class="chip">aman</span>', sm ? sm.menunggu : '-', 'Pengajuan menunggu', 'cuti') + '</div>' +
-    (sm && sm.spAktif ? '<button class="banner amber bn-btn" data-go="profil">' + ic('alert', 'sm') + '<span>Anda punya ' + sm.spAktif + ' surat peringatan aktif. Ketuk untuk melihat.</span></button>' : '') +
     '<div class="card rate"><div class="status-row"><b>Tingkat Kehadiran</b><b class="rt">' + (sm ? pct + '%' : '-') + '</b></div><div class="rbar"><i style="width:' + pct + '%"></i></div><div class="status-row rsub"><span>' + (sm ? sm.hadir + ' hadir · ' + sm.telat + ' terlambat · ' + sm.alpa + ' alpa' : '&nbsp;') + '</span><span>Target 95%</span></div></div>' +
     '<div class="sechead"><b>Aksi Cepat</b></div>' + homeQuick() +
     (modulOk('kpiSaya') ? wid('KPI Saya', homeKpi(sm), ['kpiSaya', 'Lihat']) : '') + (modulOk('trainSaya') ? wid('Training Saya', homeTrain(sm), ['trainSaya', 'Lihat']) : '') +

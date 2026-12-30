@@ -421,22 +421,13 @@ const _alKey = k => 'shr_alc_' + ((S.boot && S.boot.user && S.boot.user.id) || '
 const _alGet = k => { try { return JSON.parse(store(_alKey(k)) || '{}') || {}; } catch (e) { return {}; } };
 const _alSet = (k, o) => store(_alKey(k), JSON.stringify(o), true);
 function alCard(title, body, act, key, summary, count) {
-  key = key || title; const st = _alGet(key), gone = st.d === todayStr(), open = !!st.o;
-  if (st.d === 'forever') { (S._alDel = S._alDel || {})[key] = 1; return ''; }   /* dihapus permanen oleh pengguna */
-  return '<div class="card al-card' + (open ? ' open' : '') + '" data-alk="' + esc(key) + '"' + (gone ? ' hidden data-algone="1"' : '') + '>' +
-    '<div class="al-head"><button type="button" class="al-tog" data-altog aria-expanded="' + open + '" title="Tampilkan / sembunyikan rincian"><span class="al-chev">' + ic('chevd', 'sm') + '</span><b class="al-t">' + esc(title) + '</b>' + (count ? '<span class="chip amber">' + esc(count) + '</span>' : '') + (summary ? '<span class="al-sum muted">' + summary + '</span>' : '') + '</button>' +
-    '<button type="button" class="al-x" data-alx aria-label="Hilangkan peringatan ini" title="Hilangkan untuk hari ini">&times;</button></div>' +
-    '<div class="al-body">' + body + (act ? '<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">' + act + '</div>' : '') + '</div></div>';
+  (S._tind = S._tind || []).push({ key: key || title, title, body, act: act || '', summary: summary || '', count: count || '', icon: 'alert' });
+  return '';
 }
 const alRow = (l, r, attr) => '<div class="al-row"' + (attr || '') + '><span>' + l + '</span>' + (r ? '<span class="muted">' + r + '</span>' : '') + '</div>';
-/* Baris di bawah kartu: tampilkan lagi / hapus semua yang disembunyikan / pulihkan yang sudah dihapus. */
-function alRestoreInner(n, del) {
-  const bar = (icon, text, btns) => '<div class="alr"><span class="alr-ic">' + ic(icon, 'sm') + '</span><span class="alr-t">' + text + '</span><span class="alr-b">' + btns + '</span></div>';
-  return (n ? bar('bell', '<b>' + n + '</b> peringatan disembunyikan', '<button type="button" class="btn sm" data-alrestore>Tampilkan</button><button type="button" class="btn sm alr-del" data-aldelall title="Hapus permanen, tidak muncul lagi">Hapus semua</button>') : '') +
-    (del ? bar('history', '<b>' + del + '</b> peringatan dihapus', '<button type="button" class="btn sm" data-alundel>Pulihkan</button>') : '');
-}
+/** Susun daftar tindakan (isi S._tind) dari peringatan absensi. */
 function absAlertHtml(a, forHome) {
-  S._alDel = {};
+  S._tind = [];
   if (!a || (!a.me && !a.team && !a.hr)) return '';
   let h = '';
   if (a.hr) {
@@ -445,7 +436,7 @@ function absAlertHtml(a, forHome) {
     x.lalu.forEach(d => rows.push(alRow(esc(fmtDate(d.tanggal)) + ': belum diputuskan', d.jumlah + ' karyawan', ' data-absgo="' + esc(d.tanggal) + '" title="Buka Monitoring Absensi"')));
     if (x.ba && x.ba.jumlah) rows.push(alRow('Berita acara menunggu keputusan HRD', x.ba.jumlah + ' berita acara', ' data-absgo="' + esc(x.ba.tanggal) + '" title="Buka Monitoring Absensi"'));
     if (rows.length) { const tot = (x.hariIni || 0) + x.lalu.reduce((n, d) => n + d.jumlah, 0); h += alCard('Belum absen / tidak masuk', rows.join(''), '<button type="button" class="btn sm" data-absgo="' + esc(a.tanggal) + '">Buka Monitoring Absensi</button>', 'hr', (x.hariIni ? x.hariIni + ' belum absen hari ini' : '') + (x.hariIni && x.lalu.length ? ' · ' : '') + (x.lalu.length ? x.lalu.reduce((n, d) => n + d.jumlah, 0) + ' perlu diputuskan HR' : ''), tot); }
-    if (x.watch && x.watch.length) h += alCard('Karyawan yang perlu dipanggil', '<div class="al-sub" style="margin:-2px 0 8px 2px">Tidak masuk tanpa keterangan berturut-turut, atau berulang kali tidak masuk dalam 30 hari terakhir.</div>' + x.watch.map((w, i) => '<div class="al-row"><span><b>' + esc(w.nama) + '</b> <span class="muted">' + esc(w.nik) + '</span><span class="al-sub" style="display:block">' + (w.jenis === 'berturut' ? 'Tidak masuk ' + w.hari + ' hari kerja berturut-turut (' + esc(fmtDate(w.dari)) + ' s/d ' + esc(fmtDate(w.sampai)) + ')' + (w.masih ? ', sampai sekarang belum masuk' : '') : 'Tidak masuk ' + w.hari + ' hari dalam 30 hari terakhir, berselang-seling (' + w.episode + ' kali)') + '</span></span><span style="white-space:nowrap">' + (w.dipanggil ? '<span class="chip">Dipanggil ke-' + w.dipanggil.ke + '</span> ' : '') + icoBtn('send', 'data-panggil="' + i + '"', 'Catat pemanggilan') + '</span></div>').join(''));
+    if (x.watch && x.watch.length) h += alCard('Karyawan yang perlu dipanggil', '<div class="al-sub" style="margin:-2px 0 8px 2px">Tidak masuk tanpa keterangan berturut-turut, atau berulang kali tidak masuk dalam 30 hari terakhir.</div>' + x.watch.map((w, i) => '<div class="al-row"><span><b>' + esc(w.nama) + '</b> <span class="muted">' + esc(w.nik) + '</span><span class="al-sub" style="display:block">' + (w.jenis === 'berturut' ? 'Tidak masuk ' + w.hari + ' hari kerja berturut-turut (' + esc(fmtDate(w.dari)) + ' s/d ' + esc(fmtDate(w.sampai)) + ')' + (w.masih ? ', sampai sekarang belum masuk' : '') : 'Tidak masuk ' + w.hari + ' hari dalam 30 hari terakhir, berselang-seling (' + w.episode + ' kali)') + '</span></span><span style="white-space:nowrap">' + (w.dipanggil ? '<span class="chip">Dipanggil ke-' + w.dipanggil.ke + '</span> ' : '') + icoBtn('send', 'data-panggil="' + i + '"', 'Catat pemanggilan') + '</span></div>').join(''), '', 'watch', x.watch.map(w => esc(w.nama)).join(', '), x.watch.length);
   }
   if (a.team) {
     const t = a.team, rows = [];
@@ -459,37 +450,74 @@ function absAlertHtml(a, forHome) {
     if (lalu) rows.push(alRow('Tidak ada data absen Anda pada: ' + m.lalu.map(d => esc(fmtDate(d))).join(', ') + (m.jumlahLalu > m.lalu.length ? ', dll.' : '')));
     h += alCard('Absensi Anda', rows.join('') + (lalu ? '<div class="al-sub">Bila Anda sebenarnya hadir, ajukan Koreksi Absen; atasan menyetujui lalu HR mengetahui.</div>' : ''), (forHome && m.hariIni ? '<button type="button" class="btn primary sm" data-absen>Absen Sekarang</button>' : '') + (lalu ? '<button type="button" class="btn sm" data-go="cuti" data-tab="koreksi">Ajukan Koreksi</button>' : '') + (lalu && (S.boot.modul || []).indexOf('berita_acara') >= 0 ? '<button type="button" class="btn sm" data-go="ba">Buat Berita Acara</button>' : ''), 'me', m.hariIni ? 'Anda belum absen hari ini' : 'Ada hari tanpa data absen', (m.hariIni ? 1 : 0) + (m.jumlahLalu || 0));
   }
-  const hid = (h.match(/data-algone="1"/g) || []).length;
-  const nDel = Object.keys(S._alDel || {}).length;
-  if (hid || nDel) h += '<div class="al-restore">' + alRestoreInner(hid, nDel) + '</div>';
   return h;
 }
+
+/* ---------- Tindakan: pemberitahuan ringkas di beranda, rincian di menu Tindakan ---------- */
+const _seenKey = () => 'shr_seen_' + ((S.boot && S.boot.user && S.boot.user.id) || '');
+const seenMap = () => { try { return JSON.parse(store(_seenKey()) || '{}') || {}; } catch (e) { return {}; } };
+/* Sudah dilihat = jumlah (dan hari, untuk hal "hari ini") disimpan; muncul lagi hanya bila ada yang baru. */
+const tindN_ = x => Number(x.count) || (String(x.body).match(/class="al-row"/g) || []).length || 1;
+const tindDay = x => /hari ini/i.test(x.summary + x.body) ? todayStr() : '';
+const tindBaru = (x, m) => { const s = m[x.key]; return !s || tindN_(x) > s.n || (!!tindDay(x) && tindDay(x) !== s.d); };
+function tindSeen(list) { const m = seenMap(); list.forEach(x => { m[x.key] = { n: tindN_(x), d: tindDay(x) }; }); store(_seenKey(), JSON.stringify(m), true); }
+function tindList(a, sm, forHome) {
+  absAlertHtml(a, forHome);
+  const out = (S._tind || []).slice();
+  const nl = (S.boot && S.boot.nilai) || [];
+  if (nl.length) out.push({ key: 'nilai', icon: 'target', title: 'Penilaian kinerja menunggu Anda', count: String(nl.length), summary: nl.map(x => x.nama).join(', '), act: '',
+    body: nl.map(x => '<button type="button" class="nl-item" data-nl="' + esc(x.id) + '"><span><b>' + esc(x.nama) + '</b><small>Kontrak berakhir ' + esc(fmtDate(x.berakhir)) + '</small></span><span class="chip amber">Isi</span></button>').join('') });
+  if (sm && sm.spAktif) out.push({ key: 'sp', icon: 'alert', title: 'Surat peringatan aktif', count: String(sm.spAktif), summary: sm.spAktif + ' surat masih berlaku', body: '<div class="al-row"><span>Anda punya ' + esc(sm.spAktif) + ' surat peringatan aktif.</span></div>', act: '<button type="button" class="btn sm" data-go="profil">Lihat di Profil</button>' });
+  return out;
+}
+/* Perbarui angka di menu Tindakan. */
+function tindBadge(n) {
+  if (S.tindN === n) return;
+  S.tindN = n;
+  const nav = $('#nav'); if (nav && S.boot) { nav.innerHTML = navItems().map(navBtn).join(''); updateNav(); }
+}
+/* Baris pemberitahuan di beranda: hanya yang belum dibuka. */
+function tindNotif(list) {
+  const m = seenMap(), baru = list.filter(x => tindBaru(x, m));
+  S._tindBaru = baru;
+  return '<div class="tn-wrap">' + baru.map(x => '<div class="memo-top tn" data-tn="' + esc(x.key) + '"><span class="mt-ic">' + ic(x.icon, 'sm') + '</span><button type="button" class="mt-body" data-tn-open><b>' + esc(x.title) + '</b><span>' + esc(x.summary || 'Ketuk untuk melihat') + '</span></button>' + (x.count ? '<span class="chip amber">' + esc(x.count) + '</span>' : '') + '<button type="button" class="mt-x" data-tn-x aria-label="Tutup" title="Tutup">&times;</button></div>').join('') + '</div>';
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-tn-open],[data-tn-x]'); if (!t) return;
+  const card = t.closest('[data-tn]'), x = (S._tindBaru || []).find(y => y.key === card.dataset.tn); if (!x) return;
+  tindSeen([x]); card.remove(); S._tindBaru = S._tindBaru.filter(y => y !== x);
+  if (t.hasAttribute('data-tn-open')) go('tindakan', { buka: x.key });
+});
 function absBind(el, reload) {
   if (el.__absBound) return; el.__absBound = 1;
-  on(el, 'click', '[data-altog]', b => { const c = b.closest('.al-card'), o = c.classList.toggle('open'); b.setAttribute('aria-expanded', o); const k = c.dataset.alk, st = _alGet(k); st.o = o ? 1 : 0; _alSet(k, st); });
-  const refreshRestore = (c) => { const n = el.querySelectorAll('.al-card[data-algone]').length, del = Object.keys(S._alDel || {}).length; let r = el.querySelector('.al-restore'); if (!n && !del) { if (r) r.remove(); return; } if (!r) { r = document.createElement('div'); r.className = 'al-restore'; (c ? c.parentNode : el).appendChild(r); } r.innerHTML = alRestoreInner(n, del); };
-  on(el, 'click', '[data-alx]', b => {
-    const c = b.closest('.al-card'), k = c.dataset.alk;
-    modal({ title: 'Hilangkan peringatan ini?', sub: c.querySelector('.al-t') ? c.querySelector('.al-t').textContent : '', body: '<div class="muted" style="font-size:13.5px">Pilih <b>Sembunyikan hari ini</b> bila peringatan boleh muncul lagi besok. Pilih <b>Hapus</b> bila tidak ingin melihatnya lagi (bisa dipulihkan lewat tautan di bawah kartu).</div>',
-      actions: [{ label: 'Batal', onClick: () => true },
-        { label: 'Hapus, jangan muncul lagi', cls: 'danger', onClick: () => { const st = _alGet(k); st.d = 'forever'; _alSet(k, st); (S._alDel = S._alDel || {})[k] = 1; c.remove(); refreshRestore(null); return true; } },
-        { label: 'Sembunyikan hari ini', cls: 'primary', onClick: () => { const st = _alGet(k); st.d = todayStr(); _alSet(k, st); c.hidden = true; c.dataset.algone = '1'; refreshRestore(c); return true; } }] });
-  });
-  on(el, 'click', '[data-alrestore]', b => { el.querySelectorAll('.al-card[data-algone]').forEach(c => { c.hidden = false; delete c.dataset.algone; const st = _alGet(c.dataset.alk); delete st.d; _alSet(c.dataset.alk, st); }); refreshRestore(null); });
-  on(el, 'click', '[data-aldelall]', async b => {
-    if (!await confirmDlg('Hapus peringatan yang disembunyikan?', 'Peringatan ini tidak akan muncul lagi. Anda dapat memulihkannya lewat tautan "Pulihkan".', 'Hapus')) return;
-    el.querySelectorAll('.al-card[data-algone]').forEach(c => { const st = _alGet(c.dataset.alk); st.d = 'forever'; _alSet(c.dataset.alk, st); (S._alDel = S._alDel || {})[c.dataset.alk] = 1; c.remove(); });
-    refreshRestore(null);
-  });
-  on(el, 'click', '[data-alundel]', b => { Object.keys(S._alDel || {}).forEach(k => { const st = _alGet(k); delete st.d; _alSet(k, st); }); S._alDel = {}; if (reload) reload(); });
+  on(el, 'click', '[data-altog]', b => { const c = b.closest('.al-card'), o = c.classList.toggle('open'); b.setAttribute('aria-expanded', o); });
   on(el, 'click', '[data-absgo]', b => go('att', { tanggal: b.dataset.absgo }));
   on(el, 'click', '[data-panggil]', b => { const w = window.__absA && window.__absA.hr && window.__absA.hr.watch[+b.dataset.panggil]; if (w) panggilDlg(w, reload); });
 }
 async function absAlertLoad(el) {
   const box = $('#abs-alert', el); if (!box) return;
-  absBind(el, () => absAlertLoad(el));
-  try { const a = await api('att.alerts'); window.__absA = a; if (box.isConnected) box.innerHTML = absAlertHtml(a, false); } catch (e) { /* abaikan */ }
+  try { const a = await api('att.alerts'); window.__absA = a; const list = tindList(a, null, false); tindBadge(list.length); if (box.isConnected) box.innerHTML = tindNotif(list); } catch (e) { /* abaikan */ }
 }
+const tindCard = (x, open) => '<div class="card al-card' + (open ? ' open' : '') + '" data-alk="' + esc(x.key) + '"><div class="al-head"><button type="button" class="al-tog" data-altog aria-expanded="' + open + '"><span class="al-chev">' + ic('chevd', 'sm') + '</span><b class="al-t">' + esc(x.title) + '</b>' + (x.count ? '<span class="chip amber">' + esc(x.count) + '</span>' : '') + (x.summary ? '<span class="al-sum">' + esc(x.summary) + '</span>' : '') + '</button></div><div class="al-body">' + x.body + (x.act ? '<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">' + x.act + '</div>' : '') + '</div></div>';
+const tindView = shell => ({
+  shell,
+  async render(el, p) {
+    let dipilih = p && p.buka;
+    const hp = shell === 'm' && !S.ed;
+    el.innerHTML = (hp ? mHeader('Tindakan', '', { back: true }) : dHead('Tindakan', '')) + '<div class="' + (hp ? 'm-body' : '') + '"><div id="tn-list">' + loadingHtml(3) + '</div></div>';
+    if (hp) bindBack(el, 'home');
+    const muat = async () => {
+      const [a, sm] = await Promise.all([api('att.alerts'), S.boot.user.isAdmin && shell === 'd' ? null : api('home.sum').catch(() => null)]);
+      window.__absA = a; const list = tindList(a, sm, true); tindSeen(list); tindBadge(list.length);
+      const box = $('#tn-list', el); if (!box) return;
+      box.innerHTML = list.length ? list.map((x, i) => tindCard(x, dipilih ? x.key === dipilih : i === 0)).join('') : '<div class="card"><div class="empty">Tidak ada tindakan yang menunggu.</div></div>';
+    };
+    on(el, 'click', '[data-go]', b => go(b.dataset.go, b.dataset.tab ? { tab: b.dataset.tab } : null));
+    on(el, 'click', '[data-absen]', () => openAbsen());
+    absBind(el, muat);
+    await muat();
+  }
+});
 function panggilDlg(w, done) {
   const dasar = w.jenis === 'berturut' ? 'Tidak masuk ' + w.hari + ' hari kerja berturut-turut (' + w.dari + ' s/d ' + w.sampai + ')' : 'Tidak masuk ' + w.hari + ' hari dalam 30 hari terakhir (' + w.episode + ' kali, berselang)';
   modal({ title: 'Catat pemanggilan', sub: w.nama + ' · ' + w.nik,

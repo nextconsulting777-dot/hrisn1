@@ -762,12 +762,13 @@ const memoList = () => (S.boot && S.boot.pengumuman && S.boot.pengumuman.beranda
 const memoIsi = () => memoList().map(a => '<div class="memo-top" data-memo="' + esc(a.id) + '"><span class="mt-ic">' + ic('megaphone', 'sm') + '</span><button type="button" class="mt-body" data-memo-open><b>' + esc(a.judul) + '</b><span>' + esc(a.isi) + '</span></button><button type="button" class="mt-x" data-memo-x aria-label="Tutup memo" title="Tutup">&times;</button></div>').join('');
 function memoWrap() { return '<div class="memo-wrap">' + memoIsi() + '</div>'; }
 function memoPaint() { $$('.memo-wrap').forEach(w => { const h = memoIsi(); if (w.innerHTML !== h) w.innerHTML = h; }); }
+function memoBaca(id) { const an = S.boot && S.boot.pengumuman; if (!an || !an.beranda) return; an.beranda = an.beranda.filter(a => a.id !== id); bootSave(); memoPaint(); }
 function memoRefresh() {
   if (!S.boot) return;
   rawApi('ann.list').then(r => {
     if (!S.boot || !r || !r.items) return;
     const batas = new Date(Date.now() - 30 * 86400000 + 7 * 3600000).toISOString().slice(0, 10);
-    S.boot.pengumuman = { belumDibaca: r.belumDibaca, terbaru: r.items.slice(0, 3), beranda: r.items.filter(a => !a.ditutup && a.tgl >= batas).slice(0, 3) };
+    S.boot.pengumuman = { belumDibaca: r.belumDibaca, terbaru: r.items.slice(0, 3), beranda: r.items.filter(a => !a.ditutup && !a.dibaca && a.tgl >= batas).slice(0, 3) };
     bootSave(); memoPaint();
   }).catch(() => {});
 }
@@ -779,13 +780,17 @@ document.addEventListener('click', ev => {
     kirim(() => api('ann.tutup', { id: it.id }), { gagal: () => { an.beranda = lama; bootSave(); memoPaint(); } });
     return;
   }
+  // dibuka: hilang dari beranda, tetap ada di Pengumuman
+  an.beranda = an.beranda.filter(a => a.id !== it.id); bootSave(); memoPaint();
   annDetail(it);
   if (!it.dibaca) { it.dibaca = true; an.belumDibaca = Math.max(0, an.belumDibaca - 1); bootSave(); api('ann.read', { id: it.id }).catch(() => {}); }
 });
+VIEWS.tindakan = tindView('d');
+VIEWS.tindakanM = tindView('m');
 const _dashMemo = VIEWS.dash.render;
 VIEWS.dash.render = async function (el, p) {
   await _dashMemo.call(this, el, p);
-  if (S.view === 'dash' && !$('.memo-wrap', el)) el.insertAdjacentHTML('afterbegin', memoWrap());
+  if (S.view === 'dash' && !$('.memo-wrap', el)) { const at = $('#abs-alert', el) || $('.pg-head', el); if (at) at.insertAdjacentHTML(at.id ? 'beforebegin' : 'afterend', memoWrap()); else el.insertAdjacentHTML('afterbegin', memoWrap()); }
 };
 /* Detail karyawan diambil saat kursor/jari menyentuh baris, jadi saat diklik sudah siap. */
 document.addEventListener('pointerdown', ev => {

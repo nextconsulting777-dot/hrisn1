@@ -430,18 +430,11 @@ async function nilaiDlg(id, done) {
       if (!cat) { toast('Tulis catatan singkat untuk HR.', 'err'); return false; }
       await api('nilai.submit', { id, nilai, rekomendasi: rek, catatan: cat });
       if (S.boot.nilai) { S.boot.nilai = S.boot.nilai.filter(x => x.id !== id); bootSave(); }
-      $$('[data-nl-row="' + id + '"]').forEach(x => x.remove()); $$('.nl-card').forEach(c => { if (!$('[data-nl-row]', c)) c.remove(); });
+      if (/^tindakan/.test(S.view)) setTimeout(() => go(S.view), 0);
       toast('Penilaian terkirim. Terima kasih.', 'ok'); if (done) done(); return true;
     } }] : [{ label: 'Tutup', onClick: () => true }] });
 }
-/* Kartu "penilaian menunggu" di beranda penilai. */
-function nilaiCard(el) {
-  const list = (S.boot && S.boot.nilai) || []; if (!list.length || !el || $('.nl-card', el)) return;
-  const c = document.createElement('div'); c.className = 'card nl-card';
-  c.innerHTML = '<h3 class="h-title">Penilaian kinerja menunggu Anda</h3>' + list.map(x => '<button type="button" class="nl-item" data-nl-row="' + x.id + '" data-nl="' + x.id + '"><span><b>' + esc(x.nama) + '</b><small>Kontrak berakhir ' + esc(fmtDate(x.berakhir)) + '</small></span><span class="chip amber">Isi</span></button>').join('');
-  const at = $('.m-body', el) || el, hero = $('.hero-ban', at);
-  if (hero && hero.parentNode === at) hero.after(c); else at.prepend(c);
-}
+/* Tombol "penilaian menunggu" (menu Tindakan). */
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-nl]'); if (b) nilaiDlg(b.dataset.nl); });
 
 /* ============================ KONTRAK: HALAMAN PER KARYAWAN ============================ */

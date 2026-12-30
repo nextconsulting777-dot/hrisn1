@@ -161,6 +161,8 @@ function swrChanged(name) {
 document.addEventListener('pointerdown', () => { S.touchAt = Date.now(); }, true);
 document.addEventListener('keydown', () => { S.touchAt = Date.now(); }, true);
 function api(name, payload) {
+  /* dibaca = langsung hilang dari beranda; daftar pengumuman diambil ulang */
+  if (name === 'ann.read') { memoBaca(payload && payload.id); return rawApi(name, payload).then(r => { rcTouch('ann.tutup'); return r; }); }
   if (READS.has(name)) {
     if (S.viewReads) S.viewReads.add(name);
     const k = name + '|' + stable(payload || {}), h = RC.get(k), age = h ? Date.now() - h.t : 1e12;
@@ -207,15 +209,43 @@ function onApiResp(r, resolve, reject) {
   reject(e);
 }
 const netErr = (reject, err) => { const e = new Error('Koneksi bermasalah. Periksa internet Anda lalu coba lagi.'); e.code = 'NET'; e.raw = err; reject(e); };
-function rawApi(name, payload) {
+/* Penanda "Menyimpan…" selama ada penyimpanan yang belum dijawab server. */
+let kirimN = 0, kirimT = 0;
+function kirimSpin(d) {
+  kirimN += d;
+  let el = document.getElementById('kirim-spin');
+  clearTimeout(kirimT);
+  if (kirimN <= 0) { kirimN = 0; if (el) el.hidden = true; return; }
+  kirimT = setTimeout(() => {
+    if (!el) { el = document.createElement('div'); el.id = 'kirim-spin'; el.setAttribute('role', 'status'); el.innerHTML = '<i></i><span>Menyimpan…</span>'; document.body.appendChild(el); }
+    el.hidden = false;
+  }, 250);
+}
+async function rawApi(name, payload) {
+  if (!WRITES.has(name) || name === 'ann.tutup' || name === 'myins.read') return rawApiUlang(name, payload);
+  kirimSpin(1);
+  try { return await rawApiUlang(name, payload); } finally { kirimSpin(-1); }
+}
+/* "sistem sibuk/ramai" = belum ada yang ditulis: aman diulang otomatis */
+async function rawApiUlang(name, payload) {
+  const tk = S.token || '';
+  for (let i = 0; ; i++) {
+    try { return await rawApi1(name, payload); }
+    catch (e) { if (e.code !== 'LOCK' || i >= 3 || (S.token || '') !== tk) throw e; await new Promise(r => setTimeout(r, 1500 * (i + 1) + Math.random() * 700)); }
+  }
+}
+function rawApi1(name, payload) {
   /* Jawaban untuk sesi yang sudah berganti (keluar lalu masuk akun lain) dibuang: tidak boleh menimpa akun baru atau menendangnya keluar. */
   const tk = S.token || '', stale = () => (S.token || '') !== tk && name !== 'login' && name !== 'logout';
   return new Promise((resolve0, reject0) => {
     const resolve = v => { if (!stale()) resolve0(v); }, reject = e => { if (!stale()) reject0(e); };
     if (window.NEXTONE_API) {
       /* mode mandiri (dihosting di luar Google): POST JSON, text/plain agar tanpa preflight CORS */
-      fetch(window.NEXTONE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ n: name, p: payload || {}, t: S.token || '' }), redirect: 'follow' })
-        .then(r => r.json()).then(r => { if (!stale()) onApiResp(r, resolve, reject); }, err => netErr(reject, err));
+      /* jaringan yang menggantung tidak boleh membuat layar berputar selamanya */
+      const ac = window.AbortController ? new AbortController() : null, tulis = WRITES.has(name);
+      const batas = ac && setTimeout(() => ac.abort(), tulis ? 330000 : 60000);
+      fetch(window.NEXTONE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ n: name, p: payload || {}, t: S.token || '' }), redirect: 'follow', signal: ac ? ac.signal : undefined })
+        .then(r => r.json()).then(r => { clearTimeout(batas); if (!stale()) onApiResp(r, resolve, reject); }, err => { clearTimeout(batas); if (tulis && err && err.name === 'AbortError') { const e = new Error('Server belum menjawab. Periksa dulu apakah data sudah tersimpan sebelum mengulang.'); e.code = 'LAMA'; reject(e); } else netErr(reject, err); });
       return;
     }
     google.script.run
@@ -372,6 +402,7 @@ let _rzT = 0;
 window.addEventListener('resize', () => { clearTimeout(_rzT); _rzT = setTimeout(() => { if (S.boot && S.shell === 'm' && !!S.ed !== empDesk() && VIEWS[S.view]) go(S.view, S.params); }, 150); });
 function setCleanup(fn) { S.cleanup = fn; }
 function go(name, params, opt) {
+  if (name === 'tindakan' && !isDesk()) name = 'tindakanM';
   if (S.cleanup) { try { S.cleanup(); } catch (e) { /* abaikan */ } S.cleanup = null; }
   const v = VIEWS[name]; if (!v) return;
   if (!modulOk(name)) { toast('Modul ini tidak tersedia untuk peran Anda.', 'err'); return; }
@@ -382,12 +413,11 @@ function go(name, params, opt) {
   S.ed = ed; S.edR = ed; S.view = name; S.params = params || null; S.shell = v.shell;
   if (needShell) renderShell(); else updateNav();
   const soft = !!(opt && opt.soft), old = $('#view'), el = old.cloneNode(false), sy = soft ? [old.scrollTop, window.scrollY] : null; S.viewAt = Date.now(); el.className = ''; old.replaceWith(el); if (!soft) { el.scrollTop = 0; window.scrollTo(0, 0); }
-  const sk = setTimeout(() => { if (S.view === name && el.isConnected && !el.firstElementChild) el.innerHTML = '<div style="padding:6px 0"><div class="skel" style="height:70px;margin:0 0 14px"></div><div class="skel" style="height:44px;margin:10px 0"></div><div class="skel" style="height:44px;margin:10px 0"></div><div class="skel" style="height:44px;margin:10px 0"></div></div>'; }, 80);
+  const sk = setTimeout(() => { if (S.view === name && el.isConnected && !el.firstElementChild) el.innerHTML = '<div style="padding:48px 0"><div class="skel" style="height:60px"></div></div>'; }, 80);
   S.viewReads = new Set();
-  const ret = v.render(el, params || {});
-  /* beranda digambar ulang saat data datang: kartu tugas penilaian dipasang lagi setiap kali */
-  if (name === 'dash' || name === 'home') { new MutationObserver(() => nilaiCard(el)).observe(el, { childList: true }); nilaiCard(el); }
-  Promise.resolve(ret).then(() => { clearTimeout(sk); if (sy) { el.scrollTop = sy[0]; window.scrollTo(0, sy[1]); } }, () => clearTimeout(sk));
+  let ret;
+  try { ret = v.render(el, params || {}); } catch (e) { ret = Promise.reject(e); }
+    Promise.resolve(ret).then(() => { clearTimeout(sk); if (sy) { el.scrollTop = sy[0]; window.scrollTo(0, sy[1]); } }, () => clearTimeout(sk));
   if (ret && ret.catch) ret.catch(e => { if (e.code !== 'LOGIN') el.innerHTML = errorCard(e); });
   if (params && params.scroll) Promise.resolve(ret).then(() => setTimeout(() => jumpScroll(el, params.scroll), 400)).catch(() => {});
   const side = $('.side'); if (side) side.classList.remove('open');
@@ -477,7 +507,7 @@ function navItems() {
     const ok = x => !NAV_MODUL[x[0]] || (hid.indexOf(NAV_MODUL[x[0]]) < 0 && modulOk(x[0]));
     const grp = (key, icon, label, kids) => { kids = kids.filter(ok); return kids.length === 1 ? kids[0] : kids.length ? ['@', icon, label, key, kids] : null; };
     const out = [
-      it('dash', 'dash', 'Dashboard'),
+      it('dash', 'dash', 'Dashboard'), it('tindakan', 'checkc', 'Tindakan', S.tindN || 0),
       grp('g-peg', 'users', 'Karyawan', [it('emp', 'users', 'Data Karyawan'), it('profilEdit', 'edit', 'Perubahan Profil', S.profPending || 0), it('ktr', 'badge', 'Kontrak'), it('rec', 'building', 'Rekrutmen'), it('sp', 'alert', 'Surat Peringatan')]),
       grp('g-kin', 'target', 'Kinerja', [it('kpi', 'target', 'KPI & Kinerja'), it('kpiAdm', 'target', 'Penilaian KPI'), it('training', 'badge', 'Training')]),
       grp('g-hadir', 'clock', 'Kehadiran', [it('att', 'clock', 'Monitoring Absensi'), it('lap', 'log', 'Rekap Absensi'), it('baAdm', 'file', 'Berita Acara'), it('jadwal', 'calendar', 'Jadwal & Libur'), it('faceAdmin', 'camera', 'Face Recognition')]),
@@ -497,6 +527,7 @@ function navItems() {
   if (S.ed) {
     const ed = [['home', 'home', 'Dashboard', 0], ['instruksi', 'send', 'Instruksi', S.insUnread || 0], ['absen', 'pin', 'Absensi'], ['ba', 'file', 'Berita Acara'], ['cuti', 'calendar', 'Cuti & Izin'], ['slip', 'slip', 'Slip Gaji'], ['kpiSaya', 'target', 'KPI Saya'], ['trainSaya', 'badge', 'Training Saya'], ['ann', 'megaphone', 'Pengumuman'], ['profil', 'user', 'Profil Saya']];
     if (u.canApprove) ed.push(['approvals', 'checkc', 'Persetujuan', S.pending], ['team', 'users', 'Tim Saya']);
+    ed.splice(1, 0, ['tindakan', 'clock', 'Tindakan', S.tindN || 0]);
     return ed.filter(x => modulOk(x[0]));
   }
   const mob = u.canApprove ? [['home', 'home', 'Beranda'], ['absen', 'pin', 'Absen'], ['approvals', 'checkc', 'Persetujuan', S.pending], ['team', 'users', 'Tim Saya'], ['slip', 'slip', 'Slip']] : [['home', 'home', 'Beranda'], ['absen', 'pin', 'Absen'], ['cuti', 'calendar', 'Cuti'], ['slip', 'slip', 'Slip']];
@@ -557,7 +588,8 @@ function navBtn(it) {
     (it[3] ? '<span class="badge">' + it[3] + '</span>' : '') + '</button>';
 }
 function updateNav() {
-  const cur = S.ed ? (S.view === 'kpiForm' ? 'kpiSaya' : S.view) : (NAV_ALIAS[S.view] || S.view);
+  const v = S.view === 'tindakanM' ? 'tindakan' : S.view;
+  const cur = S.ed ? (v === 'kpiForm' ? 'kpiSaya' : v) : (NAV_ALIAS[v] || v);
   $$('#nav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === cur));
   $$('#nav .navgrp').forEach(g => { const has = !!g.querySelector('[data-nav].on'); g.classList.toggle('has-on', has); if (has) { g.classList.add('open'); (S.navOpen = S.navOpen || {})[g.dataset.g] = true; const h = g.querySelector('.navgh'); if (h) h.setAttribute('aria-expanded', 'true'); } });
 }
@@ -570,7 +602,7 @@ async function refreshPending() {
 }
 async function doLogout() {
   api('logout').catch(() => {}); /* keluar langsung tampil; pencabutan token di server berjalan di belakang */
-  store('shr_token', null); remHide(); cacheWipe(); S.token = ''; S.boot = null; S.emp = false; S.ed = false; S.edR = false; S.view = ''; S.params = null; S.pending = 0; S.profPending = 0; S.insUnread = 0; S.pendingLoaded = false; S.shell = ''; licLast = 0; showLogin();
+  store('shr_token', null); remHide(); cacheWipe(); S.token = ''; S.boot = null; S.emp = false; S.ed = false; S.edR = false; S.view = ''; S.params = null; S.pending = 0; S.profPending = 0; S.insUnread = 0; S.tindN = 0; S._tind = []; S.pendingLoaded = false; S.shell = ''; licLast = 0; showLogin();
 }
 
 /* ---------- login ---------- */

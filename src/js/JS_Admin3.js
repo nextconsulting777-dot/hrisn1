@@ -160,7 +160,7 @@ VIEWS.pengum = {
         $('#a-rm', mm0.el).onclick = e => { lamp = null; $('#a-fn', mm0.el).textContent = 'Belum ada berkas'; e.currentTarget.style.display = 'none'; };
       };
       $('#p-up').onclick = async () => { const f = await pickFile('.pdf,image/*'); if (!f) return; try { const file = await readFile(f, 5); await api('pub.upload', { nama: f.name, jenis: 'Dokumen', file }); toast('Dokumen diunggah.', 'ok'); draw(); } catch (e) { toast(e.message, 'err'); } };
-      on(el, 'click', '[data-ann]', c => { const it = a.items.find(x => x.id === c.dataset.ann); if (it) annDetail(it, fmtDate(it.tgl) + ' · Target: ' + it.target + ' · Dibaca ' + it.dibaca + '/' + it.total); });
+      on(el, 'click', '[data-ann]', c => { const it = a.items.find(x => x.id === c.dataset.ann); if (it && ((S.boot.pengumuman || {}).beranda || []).some(m => m.id === it.id)) api('ann.read', { id: it.id }).catch(() => {}); if (it) annDetail(it, fmtDate(it.tgl) + ' · Target: ' + it.target + ' · Dibaca ' + it.dibaca + '/' + it.total); });
       on(el, 'click', '[data-dl]', b => busy(b, async () => { const f = await api('pub.download', { id: b.dataset.dl }); download(f.name, f.mime, f.data); }));
     };
     await draw();
