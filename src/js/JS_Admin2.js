@@ -529,7 +529,7 @@ VIEWS.profilEdit = {
     on(el, 'click', '[data-act]', b => {
       const c = b.closest('[data-id]'), tolak = b.dataset.act === 'tolak', n = $('[data-note]', c), note = n.value.trim();
       if (tolak && note.length < 3) { n.classList.add('err'); n.focus(); toast('Catatan wajib diisi saat menolak.', 'err'); return; }
-      optimistic('profile.edit.decide', { id: c.dataset.id, aksi: b.dataset.act, catatan: note }, { node: c, ok: r => { toast('Perubahan ' + r.status.toLowerCase() + '.', 'ok'); }, after: () => draw().catch(() => {}) });
+      optimistic('profile.edit.decide', { id: c.dataset.id, aksi: b.dataset.act, catatan: note }, { node: c, ok: r => { toast('Perubahan ' + r.status.toLowerCase() + '.' + (r.sheet && !r.sheet.ok ? ' ' + r.sheet.pesan : ''), r.sheet && !r.sheet.ok ? 'err' : 'ok'); }, after: () => draw().catch(() => {}) });
     });
   }
 };

@@ -473,8 +473,9 @@ VIEWS.profil = {
     const p = await api('profile.get');
     el.innerHTML = '<div class="m-top"><button class="backbtn" data-back aria-label="Kembali">' + ic('back') + '</button><b style="font-size:17px;margin-left:4px">Profil &amp; Dokumen</b><div class="grow"></div><span class="chip mint">' + (p.aktif ? 'Aktif' : 'Nonaktif') + '</span></div>' +
       '<div class="m-body" style="margin-top:8px"><div class="card"><div class="row" style="gap:14px"><button class="phbtn" id="prof-photo" aria-label="Ubah foto profil">' + avatarHtml('lg', p.initials, p.foto) + '<span class="phcam">' + ic('camera', 'sm') + '</span></button><div><b style="font-size:19px">' + esc(p.nama) + '</b><div class="muted" style="font-size:12.5px">' + esc(p.jabatan) + ' · ' + esc(p.departemen) + '</div><div class="mono muted" style="font-size:11.5px;margin-top:2px">NIK ' + esc(p.nik) + ' · ' + esc(p.status_kerja) + '</div></div></div></div>' +
-      '<div id="prof-edit-box"></div><div class="card"><div class="status-row"><div class="h-title" style="margin-bottom:6px">Informasi Karyawan</div><button class="btn sm" id="prof-edit">' + ic('edit', 'sm') + 'Ubah Data Saya</button></div>' +
-      [['Email Kerja', p.email], ['Nomor HP', p.hp || '-'], ['Atasan Langsung', p.atasan || '-'], ['Status PTKP', p.ptkp], ['Rekening Gaji', (p.bank || '-') + ' · ' + (p.no_rekening || '-')], ['Masa Kerja', p.masa_kerja]].map(r => '<div class="kv"><span>' + r[0] + '</span><span class="' + (r[0] === 'Rekening Gaji' || r[0] === 'Nomor HP' ? 'mono' : '') + '">' + esc(r[1]) + '</span></div>').join('') + '</div>' +
+      '<div id="prof-edit-box"></div><div class="card"><div class="h-title" style="margin-bottom:6px">Informasi Karyawan</div>' +
+      [['Atasan Langsung', p.atasan || '-'], ['Masa Kerja', p.masa_kerja]].map(r => '<div class="kv"><span>' + r[0] + '</span><span>' + esc(r[1]) + '</span></div>').join('') + '</div>' +
+      '<div id="prof-data"><div class="card"><div class="skel" style="height:90px"></div></div></div>' +
       (S.boot.face && S.boot.face.tersedia && S.boot.face.aktif ? '<button class="listrow" id="prof-face"><span class="grow"><b style="display:block">Pengenalan Wajah</b><span class="muted" style="font-size:12px">' + (S.boot.face.terdaftar ? 'Wajah sudah terdaftar · ketuk untuk daftar ulang' : 'Belum terdaftar · wajib untuk absen') + '</span></span>' + ic('chevr') + '</button>' : '') +
       '<div id="prof-sp"></div><div id="prof-pt"></div>' +
       '<button class="listrow" id="prof-notif"><span class="grow"><b style="display:block">Notifikasi & Aplikasi</b><span class="muted" style="font-size:12px">Suara notifikasi dan cara memasang aplikasi</span></span>' + ic('chevr') + '</button>' +
@@ -489,7 +490,6 @@ VIEWS.profil = {
     $('#prof-notif').onclick = openNotifSettings;
     if ($('#prof-face')) $('#prof-face').onclick = () => openFaceEnroll(() => go('profil'));
     $('#prof-photo').onclick = openPhotoDialog;
-    $('#prof-edit').onclick = () => busy($('#prof-edit'), () => profEditDlg(() => go('profil')));
     profEditBanner();
     api('profile.piutang').then(r => {
       const box = $('#prof-pt'); if (!box || !r || !r.items || !r.items.length) return;
@@ -508,30 +508,50 @@ VIEWS.profil = {
 };
 
 /* ---------- Ubah data profil sendiri (berlaku setelah disetujui HR) ---------- */
+/* Nilai yang ditampilkan untuk satu kolom data diri. */
+function peShow(k, v) {
+  if (v === '' || v == null) return '';
+  if (k === 'jk') return v === 'P' ? 'Perempuan' : v === 'L' ? 'Laki-laki' : v;
+  if (k === 'status_nikah') return v === 'K' ? 'Kawin (K)' : 'Tidak Kawin (TK)';
+  if (k === 'tgl_lahir') return fmtDate(v);
+  return String(v);
+}
+function peGroups(fields) { const g = []; fields.forEach(f => { if (!g.length || g[g.length - 1].n !== f.g) g.push({ n: f.g, f: [] }); g[g.length - 1].f.push(f); }); return g; }
 async function profEditBanner() {
   try {
-    const r = await api('profile.edit.get'), box = $('#prof-edit-box'); if (!box) return;
+    const r = await api('profile.edit.get'), box = $('#prof-edit-box'), dbox = $('#prof-data'); if (!box || !dbox) return;
     const pend = r.pending, last = r.riwayat && r.riwayat[0];
     box.innerHTML = pend ? '<div class="card" style="background:#FFF4DD"><b style="font-size:13.5px">Perubahan data menunggu persetujuan HR</b><div class="muted" style="font-size:12px;margin:4px 0 8px">' + pend.items.map(x => esc(x.label)).join(', ') + '</div><button class="btn sm" id="pe-cancel">Batalkan pengajuan</button></div>'
       : (last && last.status === 'Ditolak' ? '<div class="card" style="background:#FDECEC"><b style="font-size:13px">Perubahan data terakhir ditolak HR</b><div class="muted" style="font-size:12px">' + esc(last.komentar || '') + '</div></div>' : '');
     const b = $('#pe-cancel'); if (b) b.onclick = () => busy(b, async () => { await api('profile.edit.cancel'); toast('Pengajuan dibatalkan.', 'ok'); go('profil'); });
-  } catch (e) { /* abaikan */ }
+    const isi = r.fields.filter(f => peShow(f.k, r.data[f.k]) !== '').length, pct = Math.round(isi / r.fields.length * 100);
+    const kv = (k, v) => '<div class="kv" style="gap:12px;align-items:flex-start"><span style="flex:0 0 42%">' + esc(k) + '</span><span style="text-align:right;overflow-wrap:anywhere;min-width:0">' + (v ? esc(v) : '<span class="muted">-</span>') + '</span></div>';
+    dbox.innerHTML = '<div class="card"><div class="status-row"><div class="h-title">Data Saya</div><span class="muted" style="font-size:12px">' + isi + ' dari ' + r.fields.length + ' terisi</span></div><div class="prog" style="margin:8px 0 10px"><i style="width:' + pct + '%"></i></div><button class="btn primary" id="prof-edit" style="width:100%">' + ic('edit', 'sm') + 'Isi / Ubah Data Saya</button></div>' +
+      peGroups(r.fields).map(g => '<div class="card" data-grp="' + esc(g.n) + '"><div class="h-title" style="margin-bottom:6px">' + esc(g.n) + '</div>' + (g.n === 'Data Diri' ? kv('NIK Karyawan', r.nik) : '') + g.f.map(f => kv(f.label, peShow(f.k, r.data[f.k]))).join('') + '</div>').join('');
+    $('#prof-edit').onclick = () => busy($('#prof-edit'), () => profEditDlg(() => go('profil')));
+  } catch (e) { const d = $('#prof-data'); if (d) d.innerHTML = '<div class="card empty">Data diri belum bisa dimuat. ' + esc(e.message || '') + '</div>'; }
 }
 async function profEditDlg(done) {
-  const r = await api('profile.edit.get'), d = r.data;
-  const row = f => {
-    const id = 'pe-' + f.k, v = d[f.k];
+  const r = await api('profile.edit.get'), d = Object.assign({}, r.data);
+  /* isian yang masih menunggu HR ikut ditampilkan, agar tidak hilang saat mengirim ulang */
+  if (r.pending) r.pending.items.forEach(i => { d[i.k] = i.baru; });
+  const SARAN = [[/agama/i, ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu']], [/pendidikan/i, ['SD', 'SMP', 'SMA/SMK', 'D1', 'D3', 'D4', 'S1', 'S2', 'S3']]];
+  const row = (f, n) => {
+    const id = 'pe-' + n, v = d[f.k] == null ? '' : d[f.k];
     if (f.k === 'jk') return fldHtml(id, f.label, sel(id, [['', '- Belum diisi -'], ['L', 'Laki-laki'], ['P', 'Perempuan']], v));
     if (f.k === 'status_nikah') return fldHtml(id, f.label, sel(id, [['TK', 'Tidak Kawin (TK)'], ['K', 'Kawin (K)']], v || 'TK'));
     if (f.k === 'jml_tanggungan') return fldHtml(id, f.label, sel(id, [[0, '0'], [1, '1'], [2, '2'], [3, '3']], v || 0));
     if (f.k === 'tgl_lahir') return fldHtml(id, f.label, inp(id, v, 'date'));
     if (f.k === 'alamat') return fldHtml(id, f.label, '<textarea class="in" id="' + id + '" maxlength="300" rows="2">' + esc(v) + '</textarea>');
-    return fldHtml(id, f.label, inp(id, v, 'text', 'maxlength="' + f.max + '"' + (f.k === 'ktp' ? ' inputmode="numeric"' : '')));
+    const s = f.k.indexOf('x:') === 0 && SARAN.find(x => x[0].test(f.label));
+    const attr = 'maxlength="' + f.max + '"' + (f.k === 'ktp' || f.k === 'hp' || /(^|\W)hp(\W|$)/i.test(f.label) ? ' inputmode="tel"' : '') + (s ? ' list="' + id + '-l"' : '');
+    return fldHtml(id, f.label, inp(id, v, f.k === 'email' ? 'email' : 'text', attr) + (s ? '<datalist id="' + id + '-l">' + s[1].map(o => '<option value="' + o + '">').join('') + '</datalist>' : ''));
   };
-  modal({ title: 'Ubah Data Saya', wide: true, sticky: true,
-    body: (r.pending ? '<div class="tahap atasan" style="margin-bottom:10px">Ada pengajuan yang masih menunggu HR. Mengirim ulang akan menggantikannya.</div>' : '') + '<div class="grid2">' + r.fields.map(row).join('') + '</div>',
+  let n = 0;
+  modal({ title: 'Data Saya', wide: true, sticky: true,
+    body: '<div class="muted" style="font-size:12.5px;margin-bottom:6px">Isian berlaku setelah disetujui HR. Boleh diisi bertahap.</div>' + peGroups(r.fields).map(g => '<div class="sect">' + esc(g.n) + '</div><div class="grid2 pe-grid">' + g.f.map(f => row(f, n++)).join('') + '</div>').join(''),
     actions: [{ label: 'Batal', onClick: () => true }, { label: 'Kirim ke HR', cls: 'primary', latar: true, onClick: async m => {
-      const data = {}; r.fields.forEach(f => { const e = $('#pe-' + f.k, m.el); if (e) data[f.k] = e.value.trim(); });
+      const data = {}; r.fields.forEach((f, i) => { const e = $('#pe-' + i, m.el); if (e) data[f.k] = e.value.trim(); });
       try { const x = await api('profile.edit.submit', { data }); toast(x.jumlah + ' perubahan dikirim ke HR untuk disetujui.', 'ok'); if (done) done(); return true; } catch (e) { toast(e.message, 'err'); return false; } } }] });
 }
 

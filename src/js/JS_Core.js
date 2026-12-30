@@ -162,7 +162,7 @@ document.addEventListener('pointerdown', () => { S.touchAt = Date.now(); }, true
 document.addEventListener('keydown', () => { S.touchAt = Date.now(); }, true);
 function api(name, payload) {
   /* dibaca = langsung hilang dari beranda; daftar pengumuman diambil ulang */
-  if (name === 'ann.read') { memoBaca(payload && payload.id); return rawApi(name, payload).then(r => { rcTouch('ann.tutup'); return r; }); }
+  if (name === 'ann.read') { memoBaca(payload && payload.id); return rawApi(name, payload).then(r => { rcTouch('ann.tutup'); setTimeout(pollNow, 1500); return r; }); }
   if (READS.has(name)) {
     if (S.viewReads) S.viewReads.add(name);
     const k = name + '|' + stable(payload || {}), h = RC.get(k), age = h ? Date.now() - h.t : 1e12;
@@ -177,7 +177,7 @@ function api(name, payload) {
     return p.then(rcClone);
   }
   if (!WRITES.has(name)) return rawApi(name, payload);
-  return rawApi(name, payload).then(r => { rcTouch(name); prefetchSoon(); if (name === 'ann.save') memoRefresh(); return r; }, e => { rcTouch(name); throw e; });
+  return rawApi(name, payload).then(r => { rcTouch(name); prefetchSoon(); if (name === 'ann.save') memoRefresh(); if (name === 'lv.decide' || name === 'ann.tutup') setTimeout(pollNow, 1500); return r; }, e => { rcTouch(name); throw e; });
 }
 /* Data yang dipakai layar yang sedang terbuka (dari daftar prefetch dan yang benar-benar diminta). */
 function viewNames() {
@@ -403,6 +403,7 @@ window.addEventListener('resize', () => { clearTimeout(_rzT); _rzT = setTimeout(
 function setCleanup(fn) { S.cleanup = fn; }
 function go(name, params, opt) {
   if (name === 'tindakan' && !isDesk()) name = 'tindakanM';
+  if (typeof badgeLihat === 'function') badgeLihat(name);
   if (S.cleanup) { try { S.cleanup(); } catch (e) { /* abaikan */ } S.cleanup = null; }
   const v = VIEWS[name]; if (!v) return;
   if (!modulOk(name)) { toast('Modul ini tidak tersedia untuk peran Anda.', 'err'); return; }
@@ -574,7 +575,7 @@ function renderShell() {
   if (!S.idleDone) { S.idleDone = true; prefetchIdle(); }
 }
 /** Logotype merek: "next" tebal + "ONE" kecil renggang, satu baris. mode 'stack' (atas-bawah) atau 'inline'. */
-const pwBy = () => '<div class="pw-by"><span>Powered by</span><img src="' + NO_LOGO + '" alt="Next One"></div>';
+const pwBy = () => '<div class="pw-by"><span>Powered by</span><img src="' + NO_LOGO + '" alt="Next One"><small style="opacity:.6">v40</small></div>';
 const wm = mode => '<img class="wm-img' + (mode === 'inline' ? ' inl' : '') + '" src="' + NO_LOGO + '" alt="Next One">';
 const wmText = t => String(t).indexOf('Next One') === 0 ? wm('inline') + esc(String(t).slice(8)) : esc(t);
 function navOpen_(key) { S.navOpen = S.navOpen || {}; return !!S.navOpen[key]; }
@@ -601,7 +602,7 @@ async function refreshPending() {
   } catch (e) { /* tidak kritis */ }
 }
 async function doLogout() {
-  api('logout').catch(() => {}); /* keluar langsung tampil; pencabutan token di server berjalan di belakang */
+  api('logout').catch(() => {}); try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) { /* abaikan */ } /* keluar langsung tampil; pencabutan token di server berjalan di belakang */
   store('shr_token', null); remHide(); cacheWipe(); S.token = ''; S.boot = null; S.emp = false; S.ed = false; S.edR = false; S.view = ''; S.params = null; S.pending = 0; S.profPending = 0; S.insUnread = 0; S.tindN = 0; S._tind = []; S.pendingLoaded = false; S.shell = ''; licLast = 0; showLogin();
 }
 

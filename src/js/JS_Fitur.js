@@ -776,6 +776,7 @@ document.addEventListener('click', ev => {
   const t = ev.target.closest && ev.target.closest('[data-memo-x],[data-memo-open]'); if (!t) return;
   const card = t.closest('[data-memo]'), an = S.boot && S.boot.pengumuman, it = memoList().find(a => a.id === card.dataset.memo); if (!it) return;
   if (t.hasAttribute('data-memo-x')) {
+    badgeBuangMemo();
     const lama = an.beranda.slice(); an.beranda = lama.filter(a => a.id !== it.id); bootSave(); memoPaint();
     kirim(() => api('ann.tutup', { id: it.id }), { gagal: () => { an.beranda = lama; bootSave(); memoPaint(); } });
     return;

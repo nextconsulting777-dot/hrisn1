@@ -188,7 +188,7 @@ VIEWS.vendor = {
 
 /* ---------- bunyi notifikasi ---------- */
 const NTONES = { chime: ['Chime', [[784, 0, .5], [988, .13, .5], [1175, .26, .7]]], ding: ['Ding', [[1318, 0, .8]]], lonceng: ['Lonceng', [[660, 0, 1.4], [1820, 0, .9], [3560, 0, .5]]], dering: ['Dering', [[880, 0, .16], [880, .22, .16], [880, .44, .3]]] };
-const nPrefs = () => { let p = {}; try { p = JSON.parse(store('shr_notif') || '{}'); } catch (e) { p = {}; } return Object.assign({ on: true, tone: 'chime', vol: 0.7, vib: true, desk: true }, p); };
+const nPrefs = () => { let p = {}; try { p = JSON.parse(store('shr_notif') || '{}'); } catch (e) { p = {}; } return Object.assign({ on: true, tone: 'chime', vol: 0.7, vib: true, desk: true, badge: true }, p); };
 const nSave = p => store('shr_notif', JSON.stringify(p), true);
 const Snd = {
   ctx: null,
@@ -224,10 +224,29 @@ function notify(title, body, target) {
   if (p.desk) sysNotify(title, body, target);
 }
 if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.nav && S.boot) go(e.data.nav); });
-/* Angka pada ikon aplikasi terpasang. */
+/* Angka pada ikon aplikasi terpasang: hanya pemberitahuan yang belum dilihat/dibuang. */
+const badgeKey = () => 'shr_bs_' + (S.boot && S.boot.user.id);
+const badgeBaca = () => { let s = {}; try { s = JSON.parse(store(badgeKey()) || '{}') || {}; } catch (e) { s = {}; } return { p: +s.p || 0, u: +s.u || 0 }; };
+const badgeTulis = s => store(badgeKey(), JSON.stringify(s), true);
 function setBadge(r) {
-  const n = (S.boot.user.canApprove ? r.pending || 0 : 0) + (r.unread || 0);
-  try { if (n) navigator.setAppBadge && navigator.setAppBadge(n); else navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) { /* abaikan */ }
+  if (!S.boot || !r) return;
+  const s = badgeBaca(), p = S.boot.user.canApprove ? r.pending || 0 : 0, u = r.unread || 0;
+  s.p = Math.min(s.p, p); s.u = Math.min(s.u, u); badgeTulis(s);
+  const n = nPrefs().badge === false ? 0 : (p - s.p) + (u - s.u);
+  try { if (n > 0) navigator.setAppBadge && navigator.setAppBadge(n); else navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) { /* abaikan */ }
+}
+/* Halaman terkait dibuka = pemberitahuannya sudah dilihat. */
+function badgeLihat(view) {
+  if (!S.boot || !S.np) return;
+  const s = badgeBaca();
+  if (view === 'approvals' || view === 'req') s.p = S.np.pending || 0; else if (view === 'ann') s.u = S.np.unread || 0; else return;
+  badgeTulis(s); setBadge(S.np);
+}
+function badgeBuangMemo() { if (!S.boot || !S.np) return; const s = badgeBaca(); s.u = Math.min(S.np.unread || 0, s.u + 1); badgeTulis(s); setBadge(S.np); }
+async function badgeHapus() {
+  if (S.boot && S.np) badgeTulis({ p: S.np.pending || 0, u: S.np.unread || 0 });
+  try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) { /* abaikan */ }
+  try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg && reg.getNotifications) (await reg.getNotifications()).forEach(n => n.close()); } catch (e) { /* abaikan */ }
 }
 async function pollNow() {
   if (!S.boot) return;
@@ -296,9 +315,12 @@ function openNotifSettings() {
       '<div class="h-title" style="font-size:14px;margin:18px 0 6px">Pemberitahuan browser</div>' +
       '<label class="check"><input type="checkbox" id="n-desk"' + (p.desk && perm === 'granted' ? ' checked' : '') + (perm === 'unsupported' || perm === 'denied' ? ' disabled' : '') + '> Tampilkan notifikasi di HP / komputer</label>' +
       '<div class="muted" style="font-size:11.5px;margin-top:4px" id="n-permtxt">' + (perm === 'denied' ? 'Diblokir di pengaturan browser. Izinkan lewat ikon gembok di bilah alamat.' : perm === 'unsupported' ? 'Browser ini tidak mendukung pemberitahuan.' : 'Notifikasi masuk selama aplikasi masih berjalan (boleh di latar belakang).') + '</div>' +
+      '<div class="h-title" style="font-size:14px;margin:18px 0 6px">Angka di ikon aplikasi</div>' +
+      '<label class="check"><input type="checkbox" id="n-badge"' + (p.badge ? ' checked' : '') + '> Tampilkan angka pemberitahuan</label><button type="button" class="btn sm" id="n-clear" style="margin-top:8px">' + ic('x', 'sm') + 'Hapus semua notifikasi</button>' +
       '<div class="h-title" style="font-size:14px;margin:18px 0 6px">Pasang aplikasi</div>' + installHtml(),
     actions: [{ label: 'Tutup', onClick: () => true }] });
-  const save = () => { const q = { on: $('#n-on', m.el).checked, tone: $('#n-tone', m.el).value, vol: +$('#n-vol', m.el).value, vib: $('#n-vib', m.el).checked, desk: $('#n-desk', m.el).checked }; nSave(q); return q; };
+  const save = () => { const q = { on: $('#n-on', m.el).checked, tone: $('#n-tone', m.el).value, vol: +$('#n-vol', m.el).value, vib: $('#n-vib', m.el).checked, desk: $('#n-desk', m.el).checked, badge: $('#n-badge', m.el).checked }; nSave(q); setBadge(S.np); return q; };
+  $('#n-clear', m.el).onclick = () => badgeHapus().then(() => toast('Notifikasi dihapus.', 'ok'));
   m.el.addEventListener('change', async e => {
     if (e.target.id === 'n-desk' && e.target.checked && window.Notification && Notification.permission !== 'granted') {
       let r = 'denied'; try { r = await Notification.requestPermission(); } catch (er) { /* abaikan */ }

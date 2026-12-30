@@ -19,8 +19,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-  <link rel="preload" as="script" href="app.js?v=38">
-  <link rel="stylesheet" href="style.css?v=38">
+  <link rel="preload" as="script" href="app.js?v=40">
+  <link rel="stylesheet" href="style.css?v=40">
 </head>
 <body>
   <div id="root"><div style="min-height:100dvh;display:grid;place-items:center"><div id="pre" style="text-align:center"><div style="width:36px;height:36px;border-radius:50%;border:3px solid #DDE3EA;border-top-color:#2F2E7C;animation:pre-spin .7s linear infinite"></div><style>@keyframes pre-spin{to{transform:rotate(360deg)}}</style></div></div></div>
@@ -39,7 +39,7 @@
     function start(m) {
       if (started) return; started = true;
       window.__READS__ = m.reads || []; window.__WRITES__ = m.writes || []; window.__BRAND__ = m.brand || {};
-      var s = document.createElement('script'); s.src = 'app.js?v=38';
+      var s = document.createElement('script'); s.src = 'app.js?v=40';
       s.onload = function () { boot(); }; s.onerror = function () { fail('Gagal memuat aplikasi.'); };
       document.body.appendChild(s);
     }

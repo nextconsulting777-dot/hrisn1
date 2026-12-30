@@ -47,7 +47,7 @@ function pagerHtml(page, size, total, label) {
   return '<div class="pager"><span>Menampilkan ' + from + '–' + to + ' dari ' + total + ' ' + (label || 'data') + '</span><span class="row" style="gap:8px">' +
     '<button class="btn sm" data-pg="-1"' + (page <= 1 ? ' disabled' : '') + '>Sebelumnya</button><button class="btn sm" data-pg="1"' + (to >= total ? ' disabled' : '') + '>Berikutnya</button></span></div>';
 }
-function loadingHtml(n) { let h = ''; for (let i = 0; i < (n || 4); i++) h += '<div class="skel" style="height:44px;margin:10px 0"></div>'; return h; }
+function loadingHtml() { return '<div role="status" aria-label="Memuat" style="display:flex;justify-content:center;padding:36px 0"><svg width="36" height="36" viewBox="0 0 36 36" fill="none"><circle cx="18" cy="18" r="15" stroke="#CBD5E1" stroke-width="3.5"/><path d="M18 3a15 15 0 0 1 15 15" stroke="#2F2E7C" stroke-width="3.5" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 18 18" to="360 18 18" dur="0.7s" repeatCount="indefinite"/></path></svg></div>'; }
 function docChip(d) { return '<span class="chip ' + (d.kode === 'ok' ? 'mint' : d.kode === 'arsip' ? '' : 'amber') + '">' + ic(d.kode === 'ok' ? 'cloud' : 'warn') + esc(d.label) + '</span>'; }
 function limitErr(e) { return e && e.message ? e.message : 'Terjadi kesalahan.'; }
 
