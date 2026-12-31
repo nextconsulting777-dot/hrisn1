@@ -761,17 +761,23 @@ function remInit() {
 const memoList = () => (S.boot && S.boot.pengumuman && S.boot.pengumuman.beranda) || [];
 const memoIsi = () => memoList().map(a => '<div class="memo-top" data-memo="' + esc(a.id) + '"><span class="mt-ic">' + ic('megaphone', 'sm') + '</span><button type="button" class="mt-body" data-memo-open><b>' + esc(a.judul) + '</b><span>' + esc(a.isi) + '</span></button><button type="button" class="mt-x" data-memo-x aria-label="Tutup memo" title="Tutup">&times;</button></div>').join('');
 function memoWrap() { return '<div class="memo-wrap">' + memoIsi() + '</div>'; }
-function memoPaint() { $$('.memo-wrap').forEach(w => { const h = memoIsi(); if (w.innerHTML !== h) w.innerHTML = h; }); }
-function memoBaca(id) { const an = S.boot && S.boot.pengumuman; if (!an || !an.beranda) return; an.beranda = an.beranda.filter(a => a.id !== id); bootSave(); memoPaint(); }
+function memoPaint() { $$('.ann-wrap').forEach(w => { w.innerHTML = annIsi(); }); $$('.memo-wrap').forEach(w => { const h = memoIsi(); if (w.innerHTML !== h) w.innerHTML = h; }); }
+function memoBaca(id) { const an = S.boot && S.boot.pengumuman; if (!an) return; an.beranda = (an.beranda || []).filter(a => a.id !== id); an.terbaru = (an.terbaru || []).filter(a => a.id !== id); bootSave(); memoPaint(); }
 function memoRefresh() {
   if (!S.boot) return;
   rawApi('ann.list').then(r => {
     if (!S.boot || !r || !r.items) return;
     const batas = new Date(Date.now() - 30 * 86400000 + 7 * 3600000).toISOString().slice(0, 10);
-    S.boot.pengumuman = { belumDibaca: r.belumDibaca, terbaru: r.items.slice(0, 3), beranda: r.items.filter(a => !a.ditutup && !a.dibaca && a.tgl >= batas).slice(0, 3) };
+    S.boot.pengumuman = { belumDibaca: r.belumDibaca, terbaru: r.items.filter(a => !a.dibaca && !a.ditutup).slice(0, 3), beranda: r.items.filter(a => !a.ditutup && !a.dibaca && a.tgl >= batas).slice(0, 3) };
     bootSave(); memoPaint();
   }).catch(() => {});
 }
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('[data-hann]'); if (!b) return;
+  const an = S.boot && S.boot.pengumuman, it = an && an.terbaru.find(a => a.id === b.dataset.hann); if (!it) return;
+  annDetail(it); it.dibaca = true; an.belumDibaca = Math.max(0, an.belumDibaca - 1); memoBaca(it.id);
+  api('ann.read', { id: it.id }).catch(() => {});
+});
 document.addEventListener('click', ev => {
   const t = ev.target.closest && ev.target.closest('[data-memo-x],[data-memo-open]'); if (!t) return;
   const card = t.closest('[data-memo]'), an = S.boot && S.boot.pengumuman, it = memoList().find(a => a.id === card.dataset.memo); if (!it) return;
@@ -799,3 +805,68 @@ document.addEventListener('pointerdown', ev => {
   const t = ev.target.closest && ev.target.closest('[data-row],[data-d],[data-emp]'); if (!t) return;
   const id = t.dataset.row || t.dataset.d || t.dataset.emp; if (id) prefetch('emp.get', { id });
 }, { passive: true });
+
+/* ---------- Dashboard: profil tenaga kerja (HR & Super Admin) ---------- */
+const DM_WARNA = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
+function dmKosong(g) { return g.kosong.length ? '<button type="button" class="dm-kosong" data-dm="' + g.key + ':-1">' + g.kosong.length + ' belum diisi</button>' : ''; }
+function dmBar(g) {
+  const max = Math.max.apply(null, g.items.map(x => x.idx.length).concat(1));
+  return g.items.length ? '<div class="dm-bars">' + g.items.map((x, i) => '<button type="button" class="dm-row" data-dm="' + g.key + ':' + i + '" title="' + esc(x.l) + ': ' + x.idx.length + ' orang"><span class="l">' + esc(x.l) + '</span><span class="t"><i style="width:' + (x.idx.length / max * 100) + '%"></i></span><b>' + x.idx.length + '</b></button>').join('') + '</div>' : '<div class="dm-none">Belum ada data.</div>';
+}
+function dmCol(g) {
+  const max = Math.max.apply(null, g.items.map(x => x.idx.length).concat(1));
+  return g.items.length ? '<div class="dm-cols">' + g.items.map((x, i) => '<button type="button" class="dm-c" data-dm="' + g.key + ':' + i + '" title="' + esc(x.l) + ': ' + x.idx.length + ' orang"><b>' + x.idx.length + '</b><span class="t"><i style="height:' + (x.idx.length / max * 100) + '%"></i></span><small>' + esc(x.l) + '</small></button>').join('') + '</div>' : '<div class="dm-none">Belum ada data.</div>';
+}
+function dmDonut(g) {
+  const tot = g.items.reduce((s, x) => s + x.idx.length, 0); if (!tot) return '<div class="dm-none">Belum ada data.</div>';
+  const R = 44, K = 2 * Math.PI * R; let off = 0;
+  const arcs = g.items.map((x, i) => { const len = x.idx.length / tot * K, sela = g.items.length > 1 ? 2 : 0;
+    const c = '<circle cx="60" cy="60" r="' + R + '" fill="none" stroke="' + DM_WARNA[i % 5] + '" stroke-width="16" stroke-dasharray="' + Math.max(0.5, len - sela) + ' ' + (K - Math.max(0.5, len - sela)) + '" stroke-dashoffset="' + (-off) + '" transform="rotate(-90 60 60)" data-dm="' + g.key + ':' + i + '"><title>' + esc(x.l) + ': ' + x.idx.length + ' orang</title></circle>'; off += len; return c; }).join('');
+  return '<div class="dm-donut"><svg viewBox="0 0 120 120" role="img" aria-label="' + esc(g.title) + '">' + arcs + '<text x="60" y="65" text-anchor="middle">' + tot + '</text></svg><div class="dm-legend">' +
+    g.items.map((x, i) => '<button type="button" data-dm="' + g.key + ':' + i + '"><i style="background:' + DM_WARNA[i % 5] + '"></i><span>' + esc(x.l) + '</span><b>' + x.idx.length + '</b><small>' + Math.round(x.idx.length / tot * 100) + '%</small></button>').join('') + '</div></div>';
+}
+function dmTren(t) {
+  const max = Math.max.apply(null, t.map(x => Math.max(x.masuk, x.keluar)).concat(1));
+  const bar = (n, w, lb) => '<i style="height:' + (n / max * 100) + '%;background:' + w + '" title="' + lb + ': ' + n + '">' + (n ? '<em>' + n + '</em>' : '') + '</i>';
+  return '<div class="dm-key"><span><i style="background:' + DM_WARNA[0] + '"></i>Masuk</span><span><i style="background:' + DM_WARNA[1] + '"></i>Keluar</span></div><div class="dm-trend">' +
+    t.map(x => { const nb = BLN_FULL[+x.bulan.slice(5, 7) - 1]; return '<div><span class="t">' + bar(x.masuk, DM_WARNA[0], 'Masuk ' + nb) + bar(x.keluar, DM_WARNA[1], 'Keluar ' + nb) + '</span><small>' + nb.slice(0, 3) + '</small></div>'; }).join('') + '</div>';
+}
+function demografiEl(d) {
+  const G = {}; [['dept', 'Karyawan per Departemen'], ['jk', 'Jenis Kelamin'], ['status', 'Status Karyawan'], ['umurG', 'Sebaran Umur'], ['masaG', 'Masa Kerja'], ['didik', 'Pendidikan Terakhir'], ['kab', 'Wilayah: Kabupaten/Kota'], ['kec', 'Wilayah: Kecamatan'], ['prov', 'Wilayah: Provinsi'], ['nikah', 'Status Pernikahan'], ['agama', 'Agama'], ['jabatan', 'Jabatan']]
+    .forEach(a => { G[a[0]] = Object.assign({ key: a[0], title: a[1] }, d[a[0]]); });
+  const box = document.createElement('div'); box.id = 'demo';
+  const card = (g, body, cls) => '<div class="card dm-card ' + (cls || '') + '"><div class="dm-h"><h3>' + esc(g.title) + '</h3>' + dmKosong(g) + '</div>' + body + '</div>';
+  const kpi = (cls, icon, label, angka, ket) => '<div class="dm-kpi ' + cls + '"><span>' + ic(icon) + '</span><div><small>' + label + '</small><b>' + angka + '</b><small>' + ket + '</small></div></div>';
+  const wil = ['kab', 'kec', 'prov'].filter(k => G[k].items.length);
+  box.innerHTML = '<div class="sect" style="margin-top:22px">Profil Tenaga Kerja</div>' +
+    '<div class="dm-kpis">' + kpi('k1', 'users', 'Total Karyawan', d.total, d.pria + ' pria · ' + d.wanita + ' wanita') + kpi('k2', 'user', 'Rata-rata Umur', d.umur == null ? '-' : dfmt(d.umur) + ' th', 'karyawan aktif') +
+    kpi('k3', 'clock', 'Rata-rata Masa Kerja', d.masa == null ? '-' : dfmt(d.masa) + ' th', d.baruTahun + ' masuk tahun ini') + (d.kontrakHabis == null ? kpi('k4', 'building', 'Departemen', G.dept.items.length, 'berisi karyawan') : kpi('k4', 'file', 'Kontrak Segera Habis', d.kontrakHabis, 'perlu ditinjau')) + '</div>' +
+    '<div class="dm-grid">' + card(G.dept, dmBar(G.dept), 'w2') + card(G.jk, dmDonut(G.jk)) +
+    card({ title: 'Karyawan Masuk & Keluar (12 bulan)', kosong: [] }, dmTren(d.tren), 'w2') + card(G.status, dmDonut(G.status)) +
+    card(G.umurG, dmCol(G.umurG)) + card(G.masaG, dmCol(G.masaG)) + card(G.didik, dmCol(G.didik)) +
+    '<div class="card dm-card"><div class="dm-h"><h3>Wilayah Tempat Tinggal</h3><span class="dm-ko"></span></div>' + (wil.length ? '<div class="segc dm-seg">' + wil.map((k, i) => '<button type="button" data-wil="' + k + '" class="' + (i ? '' : 'on') + '">' + { kab: 'Kab/Kota', kec: 'Kecamatan', prov: 'Provinsi' }[k] + '</button>').join('') + '</div><div class="dm-wil"></div>' : '<div class="dm-none">Belum ada data alamat (kabupaten/kecamatan/provinsi). Karyawan bisa mengisinya dari profil.</div>') + '</div>' +
+    card(G.nikah, dmDonut(G.nikah)) + card(G.agama, dmBar(G.agama)) +
+    card(G.jabatan, dmBar(G.jabatan)) +
+    '<div class="card dm-card w2"><div class="dm-h"><h3>Karyawan Terbaru</h3><button class="linkbtn" type="button" data-dmgo="emp">Semua karyawan</button></div>' + d.baru.map(x => '<button type="button" class="dm-person" data-emp="' + esc(x.id) + '"><span class="avatar sm">' + esc(x.initials) + '</span><span class="grow"><b>' + esc(x.nama) + '</b><small>' + esc([x.jabatan, x.dept].filter(Boolean).join(' · ')) + '</small></span><span class="dm-tgl">' + esc(x.tgl ? fmtDate(x.tgl) : '-') + '</span><span class="chip">' + esc(x.status || '-') + '</span></button>').join('') + '</div></div>';
+  const gambarWil = k => { const w = $('.dm-wil', box); if (!w) return; w.innerHTML = dmBar(G[k]); $('.dm-ko', box).innerHTML = dmKosong(G[k]); };
+  if (wil.length) gambarWil(wil[0]);
+  box.addEventListener('click', ev => {
+    const w = ev.target.closest('[data-wil]'); if (w) { $$('[data-wil]', box).forEach(b => b.classList.toggle('on', b === w)); gambarWil(w.dataset.wil); return; }
+    if (ev.target.closest('[data-dmgo]')) { go('emp'); return; }
+    const p = ev.target.closest('.dm-person'); if (p) { ev.stopPropagation(); go('empDetail', { id: p.dataset.emp }); return; }
+    const s = ev.target.closest('[data-dm]'); if (!s) return;
+    const a = s.dataset.dm.split(':'), g = G[a[0]], it = +a[1] < 0 ? { l: 'Belum diisi', idx: g.kosong } : g.items[+a[1]];
+    const m = modal({ title: g.title + ': ' + it.l, sub: it.idx.length + ' karyawan', wide: true, noFocus: true,
+      body: '<div>' + it.idx.map(i => d.orang[i]).map(o => '<button type="button" class="dm-person" data-orang="' + esc(o[0]) + '"><span class="grow"><b>' + esc(o[1]) + '</b><small>' + esc([o[2], o[3]].filter(Boolean).join(' · ')) + '</small></span>' + ic('chevr', 'sm') + '</button>').join('') + '</div>',
+      actions: [{ label: 'Tutup', cls: 'primary', onClick: () => true }] });
+    $$('[data-orang]', m.el).forEach(b => { b.onclick = () => { $('#modal-root').innerHTML = ''; go('empDetail', { id: b.dataset.orang }); }; });
+  });
+  return box;
+}
+const _dashDemo = VIEWS.dash.render;
+VIEWS.dash.render = async function (el, p) {
+  const minta = apiRetry('dash.demografi').catch(() => null);
+  await _dashDemo.call(this, el, p);
+  const d = await minta;
+  if (d && d.orang && S.view === 'dash' && el.isConnected && !$('#demo', el)) el.appendChild(demografiEl(d));
+};

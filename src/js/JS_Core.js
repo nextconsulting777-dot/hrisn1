@@ -575,7 +575,7 @@ function renderShell() {
   if (!S.idleDone) { S.idleDone = true; prefetchIdle(); }
 }
 /** Logotype merek: "next" tebal + "ONE" kecil renggang, satu baris. mode 'stack' (atas-bawah) atau 'inline'. */
-const pwBy = () => '<div class="pw-by"><span>Powered by</span><img src="' + NO_LOGO + '" alt="Next One"><small style="opacity:.6">v40</small></div>';
+const pwBy = () => '<div class="pw-by"><span>Powered by</span><img src="' + NO_LOGO + '" alt="Next One"><small style="opacity:.6">v43</small></div>';
 const wm = mode => '<img class="wm-img' + (mode === 'inline' ? ' inl' : '') + '" src="' + NO_LOGO + '" alt="Next One">';
 const wmText = t => String(t).indexOf('Next One') === 0 ? wm('inline') + esc(String(t).slice(8)) : esc(t);
 function navOpen_(key) { S.navOpen = S.navOpen || {}; return !!S.navOpen[key]; }

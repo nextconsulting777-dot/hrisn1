@@ -142,10 +142,12 @@ function homeReq(sm) {
   if (!sm.pengajuan.length) return '<div class="muted" style="font-size:12.5px;padding:8px 0">Belum ada pengajuan.</div>';
   return sm.pengajuan.slice(0, 4).map(r => '<div class="mrow"><div class="grow"><b style="font-size:13px">' + esc(r.label) + '</b><div class="muted" style="font-size:11.5px">' + esc(fmtDate(r.mulai)) + (r.selesai && r.selesai !== r.mulai ? ' – ' + esc(fmtDate(r.selesai)) : '') + '</div></div>' + statusChip(r.status) + '</div>').join('');
 }
-function homeAnn() {
-  const an = S.boot.pengumuman;
-  return (an.terbaru.length ? an.terbaru.slice(0, 3).map(a => '<div class="mrow"><span class="ic-dot">' + ic('megaphone', 'sm') + '</span><div class="grow"><b style="font-size:13px">' + esc(a.judul) + '</b></div></div>').join('') : '<div class="muted" style="font-size:12.5px;padding:8px 0">Belum ada pengumuman.</div>');
+function annIsi() {
+  const an = S.boot.pengumuman, list = (an.terbaru || []).filter(a => !a.dibaca && !a.ditutup);
+  return (list.length ? list.map(a => '<button type="button" class="mrow ann-row" data-hann="' + esc(a.id) + '"><span class="ic-dot">' + ic('megaphone', 'sm') + '</span><span class="grow"><b style="font-size:13px">' + esc(a.judul) + '</b></span>' + ic('chevr', 'sm') + '</button>').join('') : '<div class="muted" style="font-size:12.5px;padding:8px 0">Tidak ada pengumuman baru.</div>') +
+    (an.belumDibaca ? '<div class="muted" style="font-size:11.5px;margin-top:8px">' + an.belumDibaca + ' belum dibaca</div>' : '');
 }
+const homeAnn = () => '<div class="ann-wrap">' + annIsi() + '</div>';
 function homeSlip(sm) {
   const sl = S.boot.slip;
   return (sl ? '<div class="mrow"><span class="ic-dot">' + ic('slip', 'sm') + '</span><div class="grow"><b style="font-size:13px">Slip Gaji ' + esc(sl.label) + '</b><div class="muted" style="font-size:11.5px">Terbit ' + esc(fmtDate(sl.terbit)) + '</div></div><button class="btn sm" id="dl-slip">' + ic('download', 'sm') + 'Unduh</button></div>' : '<div class="muted" style="font-size:12.5px;padding:4px 0">Belum ada slip gaji terbit.</div>') +
@@ -201,7 +203,7 @@ function homeHtmlBase(sm) {
       '<div id="att-card">' + heroHtml() + '</div>' +
       wid('Riwayat Absensi', homeRiwayat(sm), ['absen', 'Absen']) +
       wid('Pengajuan Saya', homeReq(sm) + '<div class="grid2" style="margin-top:12px"><button class="btn peach" data-go="cuti">' + ic('calendar', 'sm') + 'Ajukan Cuti</button><button class="btn" data-go="cuti" data-tab="lembur">' + ic('clock', 'sm') + 'Lembur</button></div>', ['cuti', 'Lihat']) +
-      wid('Pengumuman', homeAnn() + (an.belumDibaca ? '<div class="muted" style="font-size:11.5px;margin-top:8px">' + an.belumDibaca + ' belum dibaca</div>' : ''), ['ann', 'Lihat']) +
+      wid('Pengumuman', homeAnn(), ['ann', 'Lihat']) +
       wid('Slip Gaji & Tagihan', homeSlip(sm), ['slip', 'Lihat']) +
       (modulOk('kpiSaya') ? wid('KPI Saya', homeKpi(sm), ['kpiSaya', 'Lihat']) : '') + (modulOk('trainSaya') ? wid('Training Saya', homeTrain(sm), ['trainSaya', 'Lihat']) : '') +
       wid('Ringkasan ' + (sm ? esc(BLN_FULL[parseInt(sm.periode.slice(5, 7), 10) - 1] + ' ' + sm.periode.slice(0, 4)) : ''), '<div class="row" style="gap:16px;align-items:center">' + ringSvg(pct, 96, sm ? pct + '%' : '-', 'hadir') + '<div class="grow col" style="gap:7px;font-size:12.5px">' + (sm ? '<div class="status-row"><span class="muted">Hadir</span><b>' + sm.hadir + '</b></div><div class="status-row"><span class="muted">Terlambat</span><b>' + sm.telat + '</b></div><div class="status-row"><span class="muted">Alpa</span><b>' + sm.alpa + '</b></div><div class="status-row"><span class="muted">Hari kerja bulan ini</span><b>' + sm.hariKerja + '</b></div>' : '') + '</div></div>') +
@@ -473,8 +475,7 @@ VIEWS.profil = {
     const p = await api('profile.get');
     el.innerHTML = '<div class="m-top"><button class="backbtn" data-back aria-label="Kembali">' + ic('back') + '</button><b style="font-size:17px;margin-left:4px">Profil &amp; Dokumen</b><div class="grow"></div><span class="chip mint">' + (p.aktif ? 'Aktif' : 'Nonaktif') + '</span></div>' +
       '<div class="m-body" style="margin-top:8px"><div class="card"><div class="row" style="gap:14px"><button class="phbtn" id="prof-photo" aria-label="Ubah foto profil">' + avatarHtml('lg', p.initials, p.foto) + '<span class="phcam">' + ic('camera', 'sm') + '</span></button><div><b style="font-size:19px">' + esc(p.nama) + '</b><div class="muted" style="font-size:12.5px">' + esc(p.jabatan) + ' · ' + esc(p.departemen) + '</div><div class="mono muted" style="font-size:11.5px;margin-top:2px">NIK ' + esc(p.nik) + ' · ' + esc(p.status_kerja) + '</div></div></div></div>' +
-      '<div id="prof-edit-box"></div><div class="card"><div class="h-title" style="margin-bottom:6px">Informasi Karyawan</div>' +
-      [['Atasan Langsung', p.atasan || '-'], ['Masa Kerja', p.masa_kerja]].map(r => '<div class="kv"><span>' + r[0] + '</span><span>' + esc(r[1]) + '</span></div>').join('') + '</div>' +
+      '<div id="prof-edit-box"></div>' +
       '<div id="prof-data"><div class="card"><div class="skel" style="height:90px"></div></div></div>' +
       (S.boot.face && S.boot.face.tersedia && S.boot.face.aktif ? '<button class="listrow" id="prof-face"><span class="grow"><b style="display:block">Pengenalan Wajah</b><span class="muted" style="font-size:12px">' + (S.boot.face.terdaftar ? 'Wajah sudah terdaftar · ketuk untuk daftar ulang' : 'Belum terdaftar · wajib untuk absen') + '</span></span>' + ic('chevr') + '</button>' : '') +
       '<div id="prof-sp"></div><div id="prof-pt"></div>' +
@@ -508,6 +509,21 @@ VIEWS.profil = {
 };
 
 /* ---------- Ubah data profil sendiri (berlaku setelah disetujui HR) ---------- */
+/* Riwayat perubahan data: baris bisa diketuk untuk melihat rinciannya. */
+const peChip = x => '<span class="chip ' + (x.status === 'Disetujui' ? 'mint' : 'red') + '">' + esc(x.status) + '</span>';
+const peHist = (x, i, semua, nama) => '<button type="button" class="hist pe-hist" data-hist="' + esc(x.id) + '"><span class="grow"><b>' + esc(nama === true ? x.nama : fmtDate(x.dibuat_at.slice(0, 10))) + '</b><small>' + esc((nama === true ? fmtDate(x.dibuat_at.slice(0, 10)) + ' · ' : '') + x.items.map(i => i.label).join(', ')) + '</small></span>' + peChip(x) + ic('chevr', 'sm') + '</button>';
+function peDiff(items) {
+  return items.map(i => { const lama = peShow(i.k, i.lama), baru = peShow(i.k, i.baru);
+    return '<div class="pe-diff"><div class="lb">' + esc(i.label) + '</div><div class="vl"><s>' + esc(lama || '(kosong)') + '</s><span>&rarr;</span><b>' + esc(baru || '(dikosongkan)') + '</b></div></div>'; }).join('');
+}
+function peHistBind(box, list) {
+  $$('[data-hist]', box).forEach(b => { b.onclick = () => {
+    const x = list.find(y => y.id === b.dataset.hist); if (!x) return;
+    modal({ title: x.nama, sub: 'Diajukan ' + fmtStamp(x.dibuat_at), noFocus: true,
+      body: '<div class="row between" style="margin-bottom:10px;gap:10px">' + peChip(x) + '<span class="muted" style="font-size:12px;text-align:right">' + (x.keputusan_at ? esc(x.oleh) + ' · ' + esc(fmtStamp(x.keputusan_at)) : '') + '</span></div>' + (x.komentar ? '<div class="muted" style="font-size:12.5px;margin-bottom:8px">Catatan: ' + esc(x.komentar) + '</div>' : '') + peDiff(x.items),
+      actions: [{ label: 'Tutup', cls: 'primary', onClick: () => true }] });
+  }; });
+}
 /* Nilai yang ditampilkan untuk satu kolom data diri. */
 function peShow(k, v) {
   if (v === '' || v == null) return '';
@@ -525,9 +541,15 @@ async function profEditBanner() {
       : (last && last.status === 'Ditolak' ? '<div class="card" style="background:#FDECEC"><b style="font-size:13px">Perubahan data terakhir ditolak HR</b><div class="muted" style="font-size:12px">' + esc(last.komentar || '') + '</div></div>' : '');
     const b = $('#pe-cancel'); if (b) b.onclick = () => busy(b, async () => { await api('profile.edit.cancel'); toast('Pengajuan dibatalkan.', 'ok'); go('profil'); });
     const isi = r.fields.filter(f => peShow(f.k, r.data[f.k]) !== '').length, pct = Math.round(isi / r.fields.length * 100);
-    const kv = (k, v) => '<div class="kv" style="gap:12px;align-items:flex-start"><span style="flex:0 0 42%">' + esc(k) + '</span><span style="text-align:right;overflow-wrap:anywhere;min-width:0">' + (v ? esc(v) : '<span class="muted">-</span>') + '</span></div>';
+    const kv = (k, v) => '<div class="kv pe-kv"><span>' + esc(k) + '</span><b>' + (v !== '' && v != null ? esc(v) : '<i class="muted">-</i>') + '</b></div>';
+    const tgl = v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDate(v) : v;
+    const kartu = (n, isiK, kunci) => '<div class="card" data-grp="' + esc(n) + '"><div class="status-row" style="margin-bottom:4px"><div class="h-title">' + esc(n) + '</div>' + (kunci ? '<span class="chip">' + ic('lock', 'sm') + 'Diisi HR</span>' : '') + '</div>' + isiK + '</div>';
     dbox.innerHTML = '<div class="card"><div class="status-row"><div class="h-title">Data Saya</div><span class="muted" style="font-size:12px">' + isi + ' dari ' + r.fields.length + ' terisi</span></div><div class="prog" style="margin:8px 0 10px"><i style="width:' + pct + '%"></i></div><button class="btn primary" id="prof-edit" style="width:100%">' + ic('edit', 'sm') + 'Isi / Ubah Data Saya</button></div>' +
-      peGroups(r.fields).map(g => '<div class="card" data-grp="' + esc(g.n) + '"><div class="h-title" style="margin-bottom:6px">' + esc(g.n) + '</div>' + (g.n === 'Data Diri' ? kv('NIK Karyawan', r.nik) : '') + g.f.map(f => kv(f.label, peShow(f.k, r.data[f.k]))).join('') + '</div>').join('');
+      peGroups(r.fields).map(g => kartu(g.n, g.f.map(f => kv(f.label, peShow(f.k, r.data[f.k]))).join(''))).join('') +
+      kartu('Data Pekerjaan', r.kerja.map(x => kv(x[0], tgl(x[1]))).join(''), true) +
+      kartu('Pajak, BPJS & Rekening', r.kunci.map(x => kv(x[0], x[1])).join(''), true) +
+      (r.riwayat.length ? '<div class="card"><div class="h-title" style="margin-bottom:4px">Riwayat Perubahan</div>' + r.riwayat.map(peHist).join('') + '</div>' : '');
+    peHistBind(dbox, r.riwayat);
     $('#prof-edit').onclick = () => busy($('#prof-edit'), () => profEditDlg(() => go('profil')));
   } catch (e) { const d = $('#prof-data'); if (d) d.innerHTML = '<div class="card empty">Data diri belum bisa dimuat. ' + esc(e.message || '') + '</div>'; }
 }
