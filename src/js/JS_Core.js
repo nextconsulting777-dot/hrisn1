@@ -92,6 +92,33 @@ function store(k, v, persist) {
 }
 /* Sesi: permanen bila 'Ingat sandi' dicentang, hanya selama tab/aplikasi terbuka bila tidak. */
 function saveToken(t) { const keep = store('shr_rem') !== '0'; store('shr_token', null); store('shr_token', t, keep); }
+/* Sembunyikan / hapus peringatan: disimpan di server per akun, dengan salinan di perangkat sebagai cadangan. */
+const prefKey = () => 'shr_pref_' + ((S.boot && S.boot.user && S.boot.user.id) || '');
+function prefGet() {
+  let l = {}; try { l = JSON.parse(store(prefKey()) || '{}') || {}; } catch (e) { l = {}; }
+  const s = (S.boot && S.boot.pref) || {}, hapus = (s.hapus || []).slice();
+  (l.hapus || []).forEach(k => { if (hapus.indexOf(k) < 0) hapus.push(k); });
+  return { hapus, tunda: Object.assign({}, l.tunda, s.tunda), seen: Object.assign({}, l.seen, s.seen), lipat: 'lipat' in l ? l.lipat : !!s.lipat };
+}
+function prefSet(d) {
+  const p = prefGet(), buang = d.pulih || [];
+  p.hapus = p.hapus.filter(k => buang.indexOf(k) < 0).concat((d.hapus || []).filter(k => p.hapus.indexOf(k) < 0)).slice(-60);
+  Object.assign(p.tunda, d.tunda); buang.forEach(k => delete p.tunda[k]);
+  Object.assign(p.seen, d.seen); if (d.lipat !== undefined) p.lipat = d.lipat;
+  store(prefKey(), JSON.stringify(p), true);
+  if (S.boot) { S.boot.pref = JSON.parse(JSON.stringify(p)); bootSave(); }
+  api('pref.sync', d).catch(() => { /* salinan di perangkat tetap berlaku */ });
+}
+const prefHilang = k => { const p = prefGet(); return p.hapus.indexOf(k) >= 0 || p.tunda[k] === todayStr(); };
+/* Tanya: sembunyikan hari ini, atau hapus permanen. */
+function hilangkanDlg(kunci, done) {
+  const set = d => { prefSet(d); done(); return true; };
+  modal({ title: 'Hilangkan peringatan ini?', body: '<div class="muted" style="font-size:13.5px"><b>Sembunyikan hari ini</b>: muncul lagi besok bila masih berlaku. <b>Hapus</b>: tidak muncul lagi (bisa dipulihkan).</div>', actions: [
+    { label: 'Batal', onClick: () => true },
+    { label: 'Hapus', cls: 'danger', onClick: () => set({ hapus: [kunci], pulih: [] }) },
+    { label: 'Sembunyikan hari ini', cls: 'primary', onClick: () => set({ tunda: { [kunci]: todayStr() } }) }
+  ] });
+}
 function download(name, mime, b64orText, isText) {
   let blob;
   if (isText) blob = new Blob([b64orText], { type: mime });
@@ -575,7 +602,7 @@ function renderShell() {
   if (!S.idleDone) { S.idleDone = true; prefetchIdle(); }
 }
 /** Logotype merek: "next" tebal + "ONE" kecil renggang, satu baris. mode 'stack' (atas-bawah) atau 'inline'. */
-const pwBy = () => '<div class="pw-by"><span>Powered by</span><img src="' + NO_LOGO + '" alt="Next One"><small style="opacity:.6">v43</small></div>';
+const pwBy = () => '<div class="pw-by"><span>Powered by</span><img src="' + NO_LOGO + '" alt="Next One"><small style="opacity:.6">v1.1</small></div>';
 const wm = mode => '<img class="wm-img' + (mode === 'inline' ? ' inl' : '') + '" src="' + NO_LOGO + '" alt="Next One">';
 const wmText = t => String(t).indexOf('Next One') === 0 ? wm('inline') + esc(String(t).slice(8)) : esc(t);
 function navOpen_(key) { S.navOpen = S.navOpen || {}; return !!S.navOpen[key]; }

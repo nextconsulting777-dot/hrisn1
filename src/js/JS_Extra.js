@@ -477,12 +477,16 @@ function absAlertHtml(a, forHome) {
 
 /* ---------- Tindakan: pemberitahuan ringkas di beranda, rincian di menu Tindakan ---------- */
 const _seenKey = () => 'shr_seen_' + ((S.boot && S.boot.user && S.boot.user.id) || '');
-const seenMap = () => { try { return JSON.parse(store(_seenKey()) || '{}') || {}; } catch (e) { return {}; } };
+const seenMap = () => { let m = {}; try { m = JSON.parse(store(_seenKey()) || '{}') || {}; } catch (e) { m = {}; } return Object.assign(m, prefGet().seen); };
 /* Sudah dilihat = jumlah (dan hari, untuk hal "hari ini") disimpan; muncul lagi hanya bila ada yang baru. */
 const tindN_ = x => Number(x.count) || (String(x.body).match(/class="al-row"/g) || []).length || 1;
 const tindDay = x => /hari ini/i.test(x.summary + x.body) ? todayStr() : '';
 const tindBaru = (x, m) => { const s = m[x.key]; return !s || tindN_(x) > s.n || (!!tindDay(x) && tindDay(x) !== s.d); };
-function tindSeen(list) { const m = seenMap(); list.forEach(x => { m[x.key] = { n: tindN_(x), d: tindDay(x) }; }); store(_seenKey(), JSON.stringify(m), true); }
+function tindSeen(list) {
+  const m = seenMap(), d = {};
+  list.forEach(x => { const v = { n: tindN_(x), d: tindDay(x) }; if (!m[x.key] || m[x.key].n !== v.n || m[x.key].d !== v.d) d[x.key] = v; });
+  if (Object.keys(d).length) prefSet({ seen: d });
+}
 function tindList(a, sm, forHome) {
   absAlertHtml(a, forHome);
   const out = (S._tind || []).slice();
@@ -500,15 +504,16 @@ function tindBadge(n) {
 }
 /* Baris pemberitahuan di beranda: hanya yang belum dibuka. */
 function tindNotif(list) {
-  const m = seenMap(), baru = list.filter(x => tindBaru(x, m));
+  const m = seenMap(), baru = list.filter(x => tindBaru(x, m) && !prefHilang('tind:' + x.key));
   S._tindBaru = baru;
   return '<div class="tn-wrap">' + baru.map(x => '<div class="memo-top tn" data-tn="' + esc(x.key) + '"><span class="mt-ic">' + ic(x.icon, 'sm') + '</span><button type="button" class="mt-body" data-tn-open><b>' + esc(x.title) + '</b><span>' + esc(x.summary || 'Ketuk untuk melihat') + '</span></button>' + (x.count ? '<span class="chip amber">' + esc(x.count) + '</span>' : '') + '<button type="button" class="mt-x" data-tn-x aria-label="Tutup" title="Tutup">&times;</button></div>').join('') + '</div>';
 }
 document.addEventListener('click', ev => {
   const t = ev.target.closest && ev.target.closest('[data-tn-open],[data-tn-x]'); if (!t) return;
   const card = t.closest('[data-tn]'), x = (S._tindBaru || []).find(y => y.key === card.dataset.tn); if (!x) return;
-  tindSeen([x]); card.remove(); S._tindBaru = S._tindBaru.filter(y => y !== x);
-  if (t.hasAttribute('data-tn-open')) go('tindakan', { buka: x.key });
+  const buang = () => { card.remove(); S._tindBaru = S._tindBaru.filter(y => y !== x); };
+  if (t.hasAttribute('data-tn-open')) { tindSeen([x]); buang(); go('tindakan', { buka: x.key }); }
+  else hilangkanDlg('tind:' + x.key, buang);
 });
 function absBind(el, reload) {
   if (el.__absBound) return; el.__absBound = 1;
@@ -533,6 +538,9 @@ const tindView = shell => ({
       window.__absA = a; const list = tindList(a, sm, true); tindSeen(list); tindBadge(list.length);
       const box = $('#tn-list', el); if (!box) return;
       box.innerHTML = list.length ? list.map((x, i) => tindCard(x, dipilih ? x.key === dipilih : i === 0)).join('') : '<div class="card"><div class="empty">Tidak ada tindakan yang menunggu.</div></div>';
+      const hil = list.map(x => 'tind:' + x.key).filter(prefHilang);
+      if (hil.length) box.insertAdjacentHTML('beforeend', '<div class="pv-restore"><button type="button" class="linkbtn" data-tnpulih>Tampilkan lagi ' + hil.length + ' pemberitahuan di beranda</button></div>');
+      const tp = $('[data-tnpulih]', box); if (tp) tp.onclick = () => { const s = {}; hil.forEach(k => { s[k.slice(5)] = { n: 0, d: '' }; }); prefSet({ pulih: hil, seen: s }); toast('Ditampilkan lagi di beranda.'); tp.parentNode.remove(); };
     };
     on(el, 'click', '[data-go]', b => go(b.dataset.go, b.dataset.tab ? { tab: b.dataset.tab } : null));
     on(el, 'click', '[data-absen]', () => openAbsen());

@@ -228,25 +228,25 @@ VIEWS.pay = {
         : !paid ? aksi('data-go="bayar"', 'send', 'Proses Pembayaran') : aksi('data-go="riwayat"', 'history', 'Lihat Riwayat');
       const stat = (lb, icon, nm, sub) => '<div class="card pv-stat"><div class="lb"><span>' + lb + '</span>' + ic(icon) + '</div><div class="nm">' + nm + '</div>' + (sub || '') + '</div>';
       const tanpa = r.items.filter(x => x.tanpaAbsen).length, belum = r.belum || [], lewat = !paid && r.items.length && r.tgl_bayar && todayStr() > r.tgl_bayar;
-      /* peringatan bisa dibuang; muncul lagi hanya bila jumlahnya berubah */
-      const pvKey = 'shr_pvx_' + S.boot.user.id;
-      let buang = []; try { buang = JSON.parse(store(pvKey) || '[]') || []; } catch (e) { buang = []; }
+      /* peringatan bisa disembunyikan / dihapus (kunci = periode + jenis, tersimpan per akun) */
       const notes = [];
-      if (belum.length) notes.push(['belum:' + belum.length, 'amber', '<b>' + belum.length + ' karyawan belum dihitung</b> — periksa sebelum menyetujui.', 'id="p-belum"', 'Lihat daftar']);
-      if (tanpa) notes.push(['tanpa:' + tanpa, 'amber', '<b>' + tanpa + ' karyawan tanpa catatan absensi</b> — gaji terpotong penuh. Periksa absensi, atau tandai "Tidak dipotong" di Gaji per Karyawan.', 'data-go="profil"', 'Atur']);
-      if (lewat) notes.push(['lewat:' + (perlu - r.dibayar), 'red', '<b>Tanggal bayar ' + esc(fmtDate(r.tgl_bayar)) + ' sudah lewat</b> — ' + (perlu - r.dibayar) + ' gaji belum tercatat dibayar.', 'data-go="bayar"', 'Pembayaran']);
-      notes.forEach(n => { n[0] = r.periode + ':' + n[0]; });
-      const tampil = notes.filter(n => buang.indexOf(n[0]) < 0), sembunyi = notes.length - tampil.length;
-      const notesHtml = tampil.map(n => '<div class="pv-note ' + n[1] + '">' + ic('alert', 'sm') + '<span>' + n[2] + '</span><button type="button" class="linkbtn" ' + n[3] + '>' + n[4] + '</button><button type="button" class="pv-x" data-pvx="' + esc(n[0]) + '" aria-label="Hapus peringatan" title="Hapus peringatan">' + ic('x', 'sm') + '</button></div>').join('') +
-        (sembunyi ? '<div class="pv-restore"><button type="button" class="linkbtn" data-pvshow>Tampilkan ' + sembunyi + ' peringatan yang disembunyikan</button></div>' : '');
+      if (belum.length) notes.push(['belum', 'amber', belum.length + ' karyawan belum dihitung', 'Periksa sebelum menyetujui.', 'id="p-belum"', 'Lihat']);
+      if (tanpa) notes.push(['tanpa', 'amber', tanpa + ' karyawan tanpa absensi', 'Gaji terpotong penuh. Periksa absensi atau tandai \u201cTidak dipotong\u201d.', 'data-go="profil"', 'Atur']);
+      if (lewat) notes.push(['lewat', 'red', 'Tanggal bayar sudah lewat', fmtDate(r.tgl_bayar) + ' \u00b7 ' + (perlu - r.dibayar) + ' gaji belum tercatat dibayar.', 'data-go="bayar"', 'Bayar']);
+      notes.forEach(n => { n[0] = 'pay:' + r.periode + ':' + n[0]; });
+      const tampil = notes.filter(n => !prefHilang(n[0])), sembunyi = notes.filter(n => prefHilang(n[0])), lipat = prefGet().lipat;
+      const notesHtml = (tampil.length ? '<div class="card pv-warn' + (lipat ? ' lipat' : '') + '"><button type="button" class="pv-wh" data-pvlipat aria-expanded="' + !lipat + '">' + ic('alert', 'sm') + '<b>Perlu diperiksa</b><span class="chip amber">' + tampil.length + '</span><i>' + ic('chevd', 'sm') + '</i></button><div class="pv-wl">' +
+        tampil.map(n => '<div class="pv-wr ' + n[1] + '"><i></i><div><b>' + esc(n[2]) + '</b><small>' + esc(n[3]) + '</small></div><button type="button" class="btn sm" ' + n[4] + '>' + n[5] + '</button><button type="button" class="pv-x" data-pvx="' + esc(n[0]) + '" aria-label="Sembunyikan atau hapus" title="Sembunyikan atau hapus">' + ic('x', 'sm') + '</button></div>').join('') + '</div></div>' : '') +
+        (sembunyi.length ? '<div class="pv-restore"><button type="button" class="linkbtn" data-pvshow>Pulihkan ' + sembunyi.length + ' peringatan</button></div>' : '');
       boxEl().innerHTML = '<div class="pv-stats">' + stat('Karyawan dihitung', 'users', sx.karyawan + ' <small>/ ' + sx.aktif + '</small>', belum.length ? '<div class="pv-flag">' + belum.length + ' belum dihitung</div>' : '') +
         stat('Total Diterima', 'wallet', rp(sx.neto)) + stat('Sudah dibayar', 'send', r.dibayar + ' <small>/ ' + perlu + '</small>') + '</div>' +
         '<div class="card pv-steps"><ol>' + step.map((x, i) => '<li class="' + (x[1] ? 'done' : i === now ? 'now' : '') + '"><i>' + (x[1] ? ic('check', 'sm') : i + 1) + '</i><span>' + (i + 1) + '. ' + x[0] + '</span></li>').join('') + '</ol>' + btn + '</div>' +
         (s === 'Dihitung' && r.diajukan_at ? '<div class="pv-note">' + ic('clock', 'sm') + '<span>Diajukan ' + esc(fmtStamp(r.diajukan_at)) + ' · menunggu Super Admin</span></div>' : '') +
         notesHtml +
         PAY_MENU.map(g => '<h3 class="pv-sec">' + g[0] + '</h3><div class="pv-menu">' + g[1].map(x => '<button type="button" class="pay-tile" data-go="' + x[0] + '"><span>' + ic(x[1]) + '</span><b>' + x[2] + '</b>' + ic('chevr', 'sm') + '</button>').join('') + '</div>').join('');
-      $$('[data-pvx]', el).forEach(b => { b.onclick = () => { store(pvKey, JSON.stringify(buang.concat(b.dataset.pvx).slice(-30)), true); home(); }; });
-      const ps = $('[data-pvshow]', el); if (ps) ps.onclick = () => { store(pvKey, JSON.stringify(buang.filter(k => !notes.some(n => n[0] === k))), true); home(); };
+      $$('[data-pvx]', el).forEach(x => { x.onclick = () => hilangkanDlg(x.dataset.pvx, home); });
+      const pl = $('[data-pvlipat]', el); if (pl) pl.onclick = () => { const c = pl.closest('.pv-warn'), t = c.classList.toggle('lipat'); pl.setAttribute('aria-expanded', !t); prefSet({ lipat: t }); };
+      const ps = $('[data-pvshow]', el); if (ps) ps.onclick = () => { prefSet({ pulih: sembunyi.map(n => n[0]) }); home(); };
       const bb = $('#p-belum', el);
       if (bb) bb.onclick = () => modal({ title: belum.length + ' karyawan belum dihitung', wide: true, noFocus: true, body: tbl(['Karyawan', 'Departemen', 'Alasan'], belum.map(x => [who(x), esc(x.departemen || '-'), esc(x.alasan)])), actions: [{ label: 'Tutup', cls: 'primary' }] });
     }
